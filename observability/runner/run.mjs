@@ -14,6 +14,7 @@ import {
 } from "./util.mjs";
 import { createClient, loginProfiles } from "./http.mjs";
 import { runApi } from "./api.mjs";
+import { runJourneys } from "./journeys.mjs";
 import { runPages } from "./pages.mjs";
 import { runDb } from "./db.mjs";
 import { enrichQueryCounts } from "./db-captured.mjs";
@@ -28,7 +29,7 @@ import { renderReport } from "./report.mjs";
 import { storeRun } from "./persist.mjs";
 
 // security vem por último: o teste de força bruta pode acionar 429 no IP do runner.
-const PHASES = ["health", "db", "api", "pages", "load", "security"];
+const PHASES = ["health", "db", "api", "pages", "load", "journeys", "security"];
 const log = (m) => console.log(m);
 
 function bool(v, d) {
@@ -50,7 +51,7 @@ export function buildArgs(argv) {
       ? ["pages"]
       : flags.endpoint
         ? ["api"]
-        : PHASES.filter((p) => p !== "load");
+        : PHASES.filter((p) => !["load", "journeys"].includes(p));
   if (load && !only.includes("load")) only.push("load");
   return {
     modules: list(flags.module),
@@ -150,7 +151,11 @@ export async function main(argv) {
     return r;
   };
 
-  if (args.only.some((p) => ["api", "pages", "load", "security"].includes(p))) {
+  if (
+    args.only.some((p) =>
+      ["api", "pages", "load", "journeys", "security"].includes(p),
+    )
+  ) {
     const wanted = new Set([args.profile, ...Object.keys(config.profiles)]);
     ctx.sessions = await loginProfiles(
       ctx.client,
@@ -198,6 +203,9 @@ export async function main(argv) {
     results.push(
       ...(await timed("load", () => runLoad({ ...ctx, api: apiRes }))),
     );
+
+  if (args.only.includes("journeys"))
+    results.push(...(await timed("journeys", () => runJourneys(ctx))));
 
   if (args.only.includes("security")) {
     const t0 = Date.now();
@@ -270,7 +278,10 @@ export async function main(argv) {
   const authzFails = results.filter(
     (r) => r.kind === "authz" && r.status === "fail",
   );
-  if (args.failOnRegression && (run.regressions.length || authzFails.length))
+  if (
+    results.some((r) => r.kind === "journey" && r.status === "fail") ||
+    (args.failOnRegression && (run.regressions.length || authzFails.length))
+  )
     run.exitCode = 1;
 
   writeFileSync(join(outDir, "results.json"), JSON.stringify(run, null, 1));

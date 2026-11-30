@@ -50,7 +50,7 @@ Regras de trabalho (aprendidas em 2026-11-23):
   - 500→400 em 5 endpoints;
   - snapshot de 2,5 s para 0,3 s;
   - Go e npm sem vulnerabilidades altas ou críticas.
-- [x] _*Variáveis OBS_* na API e Mailpit local (2026-11-24, 626efd9)._*
+- [x] _\*Variáveis OBS_* na API e Mailpit local (2026-11-24, 626efd9)._*
 - [x] **Produção (2026-11-24):**
   - deploy feito;
   - SMTP do Gmail e `OBS_ALERT_EMAILS` configurados na VPS;
@@ -73,8 +73,8 @@ Estimativa entre colchetes: P = até 1 h, M = meio dia, G = 1 a 2 dias, GG = vá
 ### Etapa 1 — rápidas (P)
 
 - [x] **1.1 Regra `container_down` sem falso alarme** (2026-11-24, ddd0c58) (código pronto e testado, sem
-  commit em 2026-11-24). Parada manual de container `always`/`unless-stopped` não
-  alerta. Falta commit e deploy; em produção ainda há 6 alertas falsos abertos.
+      commit em 2026-11-24). Parada manual de container `always`/`unless-stopped` não
+      alerta. Falta commit e deploy; em produção ainda há 6 alertas falsos abertos.
 - [x] **1.2 Sincronizar o catálogo de segurança em produção.** (2026-11-24) 81 checagens e 32 achados gravados por túnel SSH; o sync lê o status da AUDITORIA (corrigido → fixed, sem sobrescrever edição manual). Hoje a área aparece
       como "desconhecida". Rodar `obs:security --sync` com `OBS_DATABASE_URL` da produção
       por túnel SSH, só upsert de catálogo e achados.
@@ -158,10 +158,10 @@ Estimativa entre colchetes: P = até 1 h, M = meio dia, G = 1 a 2 dias, GG = vá
       leitura) ou contra um build local; confirmar `/tasks`.
 - [ ] **6.2 Uso por funcionalidade.** Eventos de uso (tela, ação, conta) e ranking do
       que é usado e do que não é.
-- [ ] **6.3 Jornadas automáticas.** Login, criar task, emitir nota e cardápio, com
-      passo a passo e verificação. Incluir roteiros: criar, "+ Linha", marcar cliente.
-      Estender o contrato por JSON de exemplo (como `tools/testdata/script_draft.json`)
-      aos outros saves que mandam o documento inteiro.
+- [~] **6.3 Jornadas automáticas.** (2026-11-30: contrato compartilhado das configurações de observabilidade adicionado; falta validar Go com Docker disponível. Fase opt-in `journeys` implementada para API de roteiros (criar, linha, cliente, releitura e limpeza), com 5 testes unitários aprovados; execução integrada e jornadas pela UI dependem da 4.4; demais saves ainda precisam ser inventariados e cobertos.) Login, criar task, emitir nota e cardápio, com
+  passo a passo e verificação. Incluir roteiros: criar, "+ Linha", marcar cliente.
+  Estender o contrato por JSON de exemplo (como `tools/testdata/script_draft.json`)
+  aos outros saves que mandam o documento inteiro.
 - [ ] **6.4 Erros de JS com stack legível.** Source maps privados no deploy.
 - [ ] **6.5 Tamanho do bundle por página**, com alerta quando crescer.
 - [ ] **6.6 Configuração de layout do painel.** Quais cards e seções aparecem na
@@ -173,7 +173,7 @@ Estimativa entre colchetes: P = até 1 h, M = meio dia, G = 1 a 2 dias, GG = vá
 - [ ] **7.2 Tendência de disco.** Estimar "enche em X dias" e alertar.
 - [ ] **7.3 Logs centralizados e pesquisáveis** pelo painel (por correlation ID).
 - [~] **7.4 Alerta de deploy que piorou.** (2026-11-27) Erros feitos: regra `deploy_regression`
-      (5xx + 400/422 por rota, 15 min após o deploy contra os 30 min antes). Falta o p95.
+  (5xx + 400/422 por rota, 15 min após o deploy contra os 30 min antes). Falta o p95.
 - [ ] **7.5 Rollback com um clique** (pelo painel ou por comando).
 - [ ] **7.6 DNS:** nameservers ainda na HostGator, com prazo até 2026-12-19.
 

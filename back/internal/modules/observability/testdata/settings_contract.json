@@ -1,0 +1,30 @@
+{
+  "alerts": {
+    "recipients": ["alertas@example.com"],
+    "renotifyMinutes": 60,
+    "quietHours": {
+      "enabled": true,
+      "start": "22:00",
+      "end": "07:00",
+      "timezone": "America/Sao_Paulo",
+      "allowCritical": true
+    },
+    "rules": {
+      "contract_errors": { "enabled": true, "severity": "auto", "threshold": 2 }
+    }
+  },
+  "email": {
+    "subjectPrefix": "[Omni]",
+    "group": true,
+    "sections": ["summary", "details", "link"],
+    "includeResolved": true,
+    "footer": ""
+  },
+  "weeklyReport": {
+    "enabled": true,
+    "weekday": 1,
+    "hour": 8,
+    "timezone": "America/Sao_Paulo",
+    "recipients": []
+  }
+}

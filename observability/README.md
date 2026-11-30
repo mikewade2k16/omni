@@ -87,6 +87,19 @@ Códigos de saída:
   `config.mjs → neverCall`, com o motivo. GETs que dependem de integração externa
   também são pulados por padrão (`OBS_SKIP_EXTERNAL=0` libera).
 
+## Jornadas de API (escrita, somente banco de teste)
+
+A fase opt-in `--only=journeys` cobre roteiros: criar, adicionar linha e marcar
+cliente sem compartilhar, sempre relendo o documento pela API. Ao terminar,
+exclui apenas o roteiro criado na execução e exige 404 na releitura. Falha de
+etapa ou limpeza gera exit 1, inclusive com `--no-fail-on-regression`.
+
+Requer todas as barreiras de escrita descritas acima, sessão com permissão de
+roteiros e conta-agência de teste com cliente disponível. Sem esses requisitos,
+a jornada fica `skip`. Não habilitar contra a cópia local de produção.
+O fluxo ainda precisa ser validado contra uma API e banco isolados; os testes
+unitários usam um transporte simulado. A jornada não cobre cliques da interface.
+
 ## Instrumentação: ligar, desligar e ajustar
 
 | variável                                    | padrão         | efeito                                                                                                      |

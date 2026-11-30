@@ -1,0 +1,48 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import type {
+  ObsAlertSettings,
+  ObsEmailSettings,
+  ObsWeeklySettings,
+} from './observability-settings'
+
+const fixtures = JSON.parse(
+  readFileSync(
+    new URL(
+      '../../../back/internal/modules/observability/testdata/settings_contract.json',
+      import.meta.url,
+    ),
+    'utf8',
+  ),
+)
+
+describe('contrato das configurações de observabilidade', () => {
+  it('mantém as chaves dos documentos e objetos internos aceitas pelo back', () => {
+    const alerts: ObsAlertSettings = {
+      recipients: [],
+      renotifyMinutes: 60,
+      quietHours: { enabled: true, start: '', end: '', timezone: '', allowCritical: true },
+      rules: { contract_errors: { enabled: true, severity: 'auto', threshold: 2 } },
+    }
+    const email: ObsEmailSettings = {
+      subjectPrefix: '',
+      group: true,
+      sections: [],
+      includeResolved: true,
+      footer: '',
+    }
+    const weekly: ObsWeeklySettings = {
+      enabled: true,
+      weekday: 1,
+      hour: 8,
+      timezone: '',
+      recipients: [],
+    }
+    const keys = (value: object) => Object.keys(value).sort()
+    expect(keys(alerts)).toEqual(keys(fixtures.alerts))
+    expect(keys(alerts.quietHours)).toEqual(keys(fixtures.alerts.quietHours))
+    expect(keys(alerts.rules.contract_errors!)).toEqual(keys(fixtures.alerts.rules.contract_errors))
+    expect(keys(email)).toEqual(keys(fixtures.email))
+    expect(keys(weekly)).toEqual(keys(fixtures.weeklyReport))
+  })
+})
