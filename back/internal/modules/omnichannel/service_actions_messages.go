@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"time"
 
 	"github.com/mikewade2k16/lista-da-vez/back/internal/modules/auth"
 	"github.com/mikewade2k16/lista-da-vez/back/internal/modules/omnichannel/channel"
@@ -89,6 +90,19 @@ func (a *ActionsService) React(ctx context.Context, accountID string, p auth.Pri
 		// Erro generico do adapter (sem body/chave — canonico §10); logamos so identificadores.
 		a.logger.Error("omnichannel_reaction_provider_failed", "account_id", accountID, "conversation_id", convID)
 		return ErrProviderUnavailable
+	}
+	// O provider aceitou: grava a reacao no banco (fonte autoritativa) e avisa os paineis.
+	// Falha aqui nao desfaz o envio ja feito; o eco do provider (webhook) repara depois.
+	actor := reactionActor{Key: selfReactionActorKey, UserID: p.UserID, Source: "agent"}
+	changed, persistErr := a.store.SetMessageReaction(ctx, accountID, target.InstanceScopeKey,
+		strings.TrimSpace(*msgs[0].ExternalID), actor, reactionEmoji)
+	if persistErr != nil {
+		a.logger.Error("omnichannel_reaction_persist_failed", "account_id", accountID, "conversation_id", convID)
+		return nil
+	}
+	if changed {
+		a.publisher.PublishOmnichannelEvent(ctx, newInvalidationSignal(
+			accountID, RealtimeInvalidationReasonMessageChanged, time.Now().UTC()))
 	}
 	return nil
 }

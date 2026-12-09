@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { UAlert, UButton, UDashboardGroup } from "#components";
-import { computed, nextTick, onMounted, onUpdated, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch } from "vue";
 import OmnichannelInboxLoading from "./OmnichannelInboxLoading.vue";
 import OmnichannelCRMProfilePanel from "./OmnichannelCRMProfilePanel.vue";
 import InboxChatPanel from "./inbox/InboxChatPanel.vue";
@@ -10,6 +10,7 @@ import InboxSaveContactModal from "./inbox/InboxSaveContactModal.vue";
 import OmnichannelWhatsAppSessionModal from "./inbox/OmnichannelWhatsAppSessionModal.vue";
 import OmnichannelWorkspaceHeader from "./OmnichannelWorkspaceHeader.vue";
 import { useOmnichannelInbox } from "~/composables/omnichannel/useOmnichannelInbox";
+import { shouldBlockInboxForWhatsAppDisconnect } from "~/domain/omnichannel/connection-state";
 import {
   buildCanonicalContactPhone,
   normalizePhoneDigits
@@ -162,6 +163,7 @@ const {
   whatsappBannerMessage,
   isWhatsAppConfigured,
   isWhatsAppConnected,
+  whatsappStatus,
   updatingStatus,
   updatingAssignee,
   updatingHandoff,
@@ -193,6 +195,7 @@ const {
   activeConversation,
   activeConversationId,
   activeConversationLabel,
+  closeActiveConversation,
   conversations,
   whatsappInstances,
   contacts,
@@ -252,6 +255,7 @@ const {
   updateConversationStatus,
   updateConversationAssignee,
   takeConversation,
+  resumeAi,
   releaseConversation,
   openMentionConversation,
   switchTenant,
@@ -463,6 +467,19 @@ const saveContactDraft = ref<SaveContactDraft | null>(null);
 const saveContactModalError = ref("");
 const whatsappSessionModalOpen = ref(false);
 
+const whatsappDisconnectedBlocked = computed(() =>
+  shouldBlockInboxForWhatsAppDisconnect({
+    loading: pageBootstrapping.value || loadingWhatsAppStatus.value,
+    status: whatsappStatus.value,
+    configured: isWhatsAppConfigured.value,
+    connected: isWhatsAppConnected.value,
+    connectionState: whatsappConnectionState.value,
+    channelFilter: String(channel.value ?? ""),
+    selectedInstanceId: String(instanceId.value ?? ""),
+    accessibleInstanceCount: whatsappInstances.value.length
+  })
+);
+
 const showWhatsAppConnectionAlert = computed(
   () => !pageBootstrapping.value && !loadingWhatsAppStatus.value
 );
@@ -536,13 +553,62 @@ function stripMinHeightUtilityClass() {
     });
 }
 
+const OPEN_OVERLAY_SELECTOR = [
+  '[role="dialog"][data-state="open"]',
+  '[role="alertdialog"][data-state="open"]',
+  '[role="menu"][data-state="open"]',
+  '[role="listbox"][data-state="open"]'
+].join(",");
+
+// Esc fecha a conversa aberta (como no WhatsApp Web), mas só depois de qualquer
+// camada mais interna (modal, menu, emoji, resposta, seleção) ter tratado a tecla.
+function onGlobalEscape(event: KeyboardEvent) {
+  if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) {
+    return;
+  }
+  if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) {
+    return;
+  }
+  if (document.querySelector(OPEN_OVERLAY_SELECTOR)) {
+    return;
+  }
+
+  const target = event.target instanceof HTMLElement ? event.target : null;
+  const inChatPanel = Boolean(target?.closest(".chat-page__chat"));
+  const isEditable = Boolean(
+    target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
+  );
+  if (isEditable && !inChatPanel) {
+    // Campo fora da conversa (busca, filtros): Esc só sai do campo.
+    target?.blur();
+    event.preventDefault();
+    return;
+  }
+
+  if (!activeConversationId.value) {
+    return;
+  }
+  event.preventDefault();
+  (document.activeElement as HTMLElement | null)?.blur?.();
+  closeActiveConversation();
+}
+
 onMounted(() => {
+  if (import.meta.client) {
+    document.addEventListener("keydown", onGlobalEscape);
+  }
   void nextTick(() => {
     stripMinHeightUtilityClass();
   });
   void loadCRMContacts({ search: search.value, channel: channel.value, status: status.value });
   if (canManagePrivacy.value) {
     void loadHiddenContacts();
+  }
+});
+
+onBeforeUnmount(() => {
+  if (import.meta.client) {
+    document.removeEventListener("keydown", onGlobalEscape);
   }
 });
 
@@ -805,6 +871,7 @@ async function handleUpdateAIRestriction(input: ContactAIRestrictionInput) {
       "
       :color="whatsappConnectionAlertColor"
       :connected="isWhatsAppConnected"
+      :provider="whatsappStatus?.provider"
       :configured="isWhatsAppConfigured"
       :can-connect="user?.role === 'ADMIN'"
       @connect="handleOpenWhatsAppSessionModal"
@@ -822,6 +889,18 @@ async function handleUpdateAIRestriction(input: ContactAIRestrictionInput) {
     </div>
 
     <OmnichannelInboxLoading v-else-if="pageBootstrapping" />
+
+    <div v-else-if="whatsappDisconnectedBlocked" class="chat-page__disconnected" role="status">
+      <UIcon name="i-lucide-unplug" class="chat-page__disconnected-icon" aria-hidden="true" />
+      <strong>WhatsApp desconectado</strong>
+      <p>
+        As conversas ficam ocultas enquanto o número está desconectado.
+        {{ user?.role === 'ADMIN' ? 'Reconecte para voltar a ver e responder.' : 'Peça a um administrador para reconectar.' }}
+      </p>
+      <UButton v-if="user?.role === 'ADMIN'" color="primary" icon="i-lucide-qr-code" @click="handleOpenWhatsAppSessionModal">
+        Conectar WhatsApp
+      </UButton>
+    </div>
 
     <UDashboardGroup
       v-else
@@ -952,6 +1031,7 @@ async function handleUpdateAIRestriction(input: ContactAIRestrictionInput) {
         @open-mention="openMentionConversation"
         @close-conversation="closeConversation"
         @take-conversation="takeConversation"
+        @resume-ai="resumeAi"
         @release-conversation="releaseConversation"
         @open-whatsapp-session="handleOpenWhatsAppSessionModal"
         @set-reply="setReplyTarget"
@@ -1017,6 +1097,34 @@ async function handleUpdateAIRestriction(input: ContactAIRestrictionInput) {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+}
+
+.chat-page__disconnected {
+  display: grid;
+  flex: 1;
+  place-content: center;
+  justify-items: center;
+  gap: 0.6rem;
+  min-height: 16rem;
+  padding: 2rem 1rem;
+  color: rgb(var(--muted));
+  text-align: center;
+}
+
+.chat-page__disconnected strong {
+  color: rgb(var(--text));
+  font-size: 1.05rem;
+}
+
+.chat-page__disconnected p {
+  max-width: 28rem;
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.chat-page__disconnected-icon {
+  width: 2rem;
+  height: 2rem;
 }
 
 .chat-page__no-module {

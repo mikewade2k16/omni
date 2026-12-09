@@ -188,13 +188,17 @@ func (s *InboundService) ingestOne(ctx context.Context, accountID, providerKey s
 		return inboundIgnored, nil
 	}
 
-	if ev.Kind != channel.EventMessageReceived && ev.Kind != channel.EventMessageStatus {
+	if ev.Kind != channel.EventMessageReceived && ev.Kind != channel.EventMessageStatus &&
+		ev.Kind != channel.EventMessageReaction {
 		return inboundIgnored, nil
 	}
 	if ev.Kind == channel.EventMessageReceived && ev.Message == nil {
 		return inboundIgnored, nil
 	}
 	if ev.Kind == channel.EventMessageStatus && ev.Status == nil {
+		return inboundIgnored, nil
+	}
+	if ev.Kind == channel.EventMessageReaction && ev.Reaction == nil {
 		return inboundIgnored, nil
 	}
 
@@ -272,6 +276,16 @@ func (s *InboundService) ingestOne(ctx context.Context, accountID, providerKey s
 		}
 	}
 
+	if ev.Reaction != nil {
+		write.Reaction = &inboundReactionWrite{
+			TargetExternalMessageID: ev.Reaction.TargetExternalMessageID,
+			ActorExternalID:         ev.Reaction.ActorExternalID,
+			FromMe:                  ev.Reaction.FromMe,
+			Emoji:                   ev.Reaction.Emoji,
+			OccurredAt:              ev.OccurredAt,
+		}
+	}
+
 	var res inboundResult
 	if write.Message != nil && s.domain != nil {
 		event := EventMsgOutboundHuman
@@ -326,6 +340,14 @@ func (s *InboundService) ingestOne(ctx context.Context, accountID, providerKey s
 	}
 	if res.Duplicate {
 		return inboundDuplicate, nil
+	}
+	if write.Reaction != nil {
+		if res.ReactionChanged {
+			s.publisher.PublishOmnichannelEvent(ctx, newInvalidationSignal(
+				accountID, RealtimeInvalidationReasonMessageChanged, time.Now(),
+			))
+		}
+		return inboundAccepted, nil
 	}
 	if write.Status != nil {
 		if res.StatusChanged && res.MessageID != "" {

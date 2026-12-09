@@ -1,4 +1,4 @@
-import { effectScope, ref, type Ref } from "vue";
+import { watch, effectScope, ref, type Ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { ApiClientError } from "~/composables/useApi";
 import type { Conversation, Message } from "~/types";
@@ -228,6 +228,50 @@ describe("useOmnichannelInboxHistory E1-R1", () => {
     expect(state.hasMoreConversations.value).toBe(false);
     expect(state.nextConversationsCursor.value).toBeNull();
     expect(apiFetch).toHaveBeenCalledTimes(2);
+    state.scope.stop();
+  });
+
+  it("refresh silencioso nunca acende 'carregando' nem esvazia a lista enquanto busca", async () => {
+    const first = buildConversation("first", "2026-07-21T09:00:00.000Z");
+    const second = buildConversation("second", "2026-07-21T08:00:00.000Z");
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const apiFetch = vi.fn(async () => {
+      await gate;
+      return { conversations: [first, second], hasMore: false } satisfies ConversationsPageResponse;
+    });
+    const state = createHistory(apiFetch);
+    state.conversations.value = [first];
+    state.activeConversationId.value = first.id;
+
+    const seenLoading: boolean[] = [];
+    const seenLengths: number[] = [];
+    const stop = watch([state.loadingConversations, state.conversations], () => {
+      seenLoading.push(state.loadingConversations.value);
+      seenLengths.push(state.conversations.value.length);
+    }, { flush: "sync" });
+
+    const request = state.history.loadConversations({ skipOpenSync: true, silent: true });
+    expect(state.loadingConversations.value).toBe(false);
+    expect(state.conversations.value).toHaveLength(1);
+    release();
+    await request;
+    stop();
+
+    expect(seenLoading).not.toContain(true);
+    expect(Math.min(...seenLengths, 1)).toBeGreaterThanOrEqual(1);
+    expect(state.conversations.value.map((entry) => entry.id)).toEqual(["first", "second"]);
+    state.scope.stop();
+  });
+
+  it("refresh normal continua acendendo 'carregando' (so o silencioso e que nao)", async () => {
+    const first = buildConversation("first", "2026-07-21T09:00:00.000Z");
+    const apiFetch = vi.fn(async () => ({ conversations: [first], hasMore: false } satisfies ConversationsPageResponse));
+    const state = createHistory(apiFetch);
+    const request = state.history.loadConversations({ skipOpenSync: true });
+    expect(state.loadingConversations.value).toBe(true);
+    await request;
+    expect(state.loadingConversations.value).toBe(false);
     state.scope.stop();
   });
 

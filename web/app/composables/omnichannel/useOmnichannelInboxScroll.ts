@@ -1,4 +1,5 @@
-import { nextTick, type ComputedRef, type Ref } from "vue";
+import { nextTick, watch, type ComputedRef, type Ref } from "vue";
+import { shouldFollowLatest } from "~/composables/omnichannel/useOmnichannelFollowLatest";
 import type { Conversation, Message } from "~/types";
 import { UNASSIGNED_VALUE, isNearBottom } from "~/composables/omnichannel/useOmnichannelInboxShared";
 
@@ -263,6 +264,63 @@ export function useOmnichannelInboxScroll(options: {
     });
   }
 
+  // Depois de abrir, a altura do conteudo ainda cresce (imagens, figurinhas, videos e audios
+  // carregam depois do primeiro render). Enquanto a pessoa nao interagir, o alvo (marcador de
+  // nao lidas ou o fim) e reaplicado a cada mudanca de altura, como faz o WhatsApp Web.
+  const SETTLE_MAX_MS = 3000;
+  let stopSettling: (() => void) | null = null;
+
+  function settleOnOpen(conversationId: string, applyTarget: () => void) {
+    stopSettling?.();
+    const container = options.chatBodyRef.value;
+    if (!container || typeof requestAnimationFrame !== "function") {
+      return;
+    }
+
+    const interactionEvents = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+    const startedAt = Date.now();
+    let frame = 0;
+    let lastHeight = container.scrollHeight;
+    let stopped = false;
+
+    const stop = () => {
+      if (stopped) {
+        return;
+      }
+      stopped = true;
+      cancelAnimationFrame(frame);
+      for (const eventName of interactionEvents) {
+        container.removeEventListener(eventName, stop);
+      }
+      if (stopSettling === stop) {
+        stopSettling = null;
+      }
+    };
+
+    const tick = () => {
+      if (
+        stopped ||
+        options.chatBodyRef.value !== container ||
+        options.activeConversationId.value !== conversationId ||
+        Date.now() - startedAt > SETTLE_MAX_MS
+      ) {
+        stop();
+        return;
+      }
+      if (container.scrollHeight !== lastHeight) {
+        lastHeight = container.scrollHeight;
+        applyTarget();
+      }
+      frame = requestAnimationFrame(tick);
+    };
+
+    for (const eventName of interactionEvents) {
+      container.addEventListener(eventName, stop, { passive: true });
+    }
+    stopSettling = stop;
+    frame = requestAnimationFrame(tick);
+  }
+
   async function positionConversationOnOpen(conversationId: string) {
     await nextTick();
 
@@ -271,29 +329,25 @@ export function useOmnichannelInboxScroll(options: {
       return;
     }
 
+    // Como no WhatsApp Web: abre na primeira mensagem nao lida; sem nao lidas, no fim.
     const unreadId = options.firstUnreadMessageId.value;
-    const scrollState = conversationScrollStateById.get(conversationId) ?? null;
-
-    if (unreadId && (!scrollState || scrollState.nearBottom)) {
-      const marker = document.getElementById("chat-unread-anchor");
-      if (marker) {
-        container.scrollTop = Math.max(marker.offsetTop - 24, 0);
+    const applyTarget = () => {
+      const anchor = unreadId
+        ? (document.getElementById("chat-unread-anchor") ??
+            document.getElementById(options.messageRowId(unreadId)))
+        : null;
+      if (anchor) {
+        container.scrollTop = Math.max(anchor.offsetTop - 24, 0);
       } else {
-        const messageRow = document.getElementById(options.messageRowId(unreadId));
-        if (messageRow) {
-          container.scrollTop = Math.max(messageRow.offsetTop - 24, 0);
-        } else {
-          scrollToBottom();
-        }
+        scrollToBottom();
       }
-    } else if (restoreConversationScrollState(conversationId)) {
-      if (scrollState?.nearBottom) {
-        options.markConversationAsRead();
-      }
-    } else {
-      scrollToBottom();
+    };
+
+    applyTarget();
+    if (!unreadId) {
       options.markConversationAsRead();
     }
+    settleOnOpen(conversationId, applyTarget);
 
     captureConversationScrollState(conversationId);
     refreshScrollAffordances();
@@ -301,6 +355,7 @@ export function useOmnichannelInboxScroll(options: {
   }
 
   async function selectConversation(conversationId: string) {
+    stopSettling?.();
     captureConversationScrollState();
     options.activeConversationId.value = conversationId;
     options.draft.value = "";
@@ -314,6 +369,33 @@ export function useOmnichannelInboxScroll(options: {
     void options.loadGroupParticipants(conversationId);
     await positionConversationOnOpen(conversationId);
   }
+
+  // Mensagem nova na conversa aberta: acompanha se estava no fim, senao so mostra o botao.
+  // flush "pre": o DOM ainda e o anterior, entao medimos "estava no fim" antes de a lista crescer.
+  let followConversationId: string | null = null;
+  watch(
+    () => options.messages.value[options.messages.value.length - 1]?.id ?? null,
+    (lastMessageId, previousLastMessageId) => {
+      const conversationId = options.activeConversationId.value;
+      const container = options.chatBodyRef.value;
+      const follow = shouldFollowLatest({
+        previousConversationId: followConversationId,
+        conversationId,
+        previousLastMessageId: previousLastMessageId ?? null,
+        lastMessageId,
+        wasNearBottom: container ? isNearBottom(container) : false
+      });
+      followConversationId = conversationId;
+      void nextTick(() => {
+        if (follow && options.activeConversationId.value === conversationId) {
+          scrollToBottom();
+          options.markConversationAsRead();
+        }
+        refreshScrollAffordances();
+      });
+    },
+    { flush: "pre" }
+  );
 
   function onChatScroll() {
     const container = options.chatBodyRef.value;

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -312,4 +313,75 @@ func (s *Store) ListSLAEvents(ctx context.Context, accountID, conversationID str
 		out = append(out, item)
 	}
 	return out, rows.Err()
+}
+
+// ResumeAI devolve a conversa para a IA por decisao explicita do operador: tira o dono humano,
+// encerra handoffs abertos e, se a ultima mensagem e do cliente e ficou sem resposta, enfileira
+// a IA para responde-la agora. Exige agente ativo na instancia e nunca atua em grupos.
+func (s *Store) ResumeAI(ctx context.Context, accountID, conversationID, userID string) (conversationRow, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return conversationRow{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	snap, err := lockConversationSnapshotTx(ctx, tx, accountID, conversationID)
+	if err != nil {
+		return conversationRow{}, err
+	}
+	if isWhatsAppGroupExternalID(snap.ExternalID) || snap.State == StateClosed {
+		return conversationRow{}, ErrInvalidTransition
+	}
+	if _, ok, err := s.ActiveAgentForInstance(ctx, accountID, deref(snap.InstanceID)); err != nil {
+		return conversationRow{}, err
+	} else if !ok {
+		return conversationRow{}, ErrConflict
+	}
+	// Conversa anterior ao vinculo do numero: adota o vinculo vigente, senao a trava final
+	// de envio da IA (aiOutboundAllowedTx) descarta a resposta.
+	if _, err := tx.Exec(ctx, `update messaging.conversations c
+		set client_account_id=b.client_account_id, channel_client_binding_id=b.id,
+		    client_binding_state='resolved', client_bound_at=now(), updated_at=now()
+		from messaging.channel_client_bindings b
+		where c.account_id=$1::uuid and c.id=$2::uuid and c.client_binding_state='unresolved'
+		  and b.account_id=c.account_id and b.channel='WHATSAPP' and b.whatsapp_instance_id=c.instance_id
+		  and b.effective_from <= now() and (b.effective_to is null or b.effective_to > now())`,
+		accountID, conversationID); err != nil {
+		return conversationRow{}, err
+	}
+	if snap.State != StateAIActive {
+		upd := stateUpdate{State: StateAIActive, QueueID: snap.QueueID, DepartmentID: snap.DepartmentID,
+			AssignedUserID: nil, AdvanceAIGeneration: true, CloseHandoffs: true}
+		if err := applyStateUpdateTx(ctx, tx, accountID, conversationID, upd, s.AIDispatchV2Enabled()); err != nil {
+			return conversationRow{}, err
+		}
+	}
+	var lastID string
+	var lastFromMe bool
+	err = tx.QueryRow(ctx, `select id::text, direction = 'OUTBOUND' from messaging.messages
+		where account_id=$1::uuid and conversation_id=$2::uuid
+		order by created_at desc, id desc limit 1`, accountID, conversationID).Scan(&lastID, &lastFromMe)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return conversationRow{}, err
+	}
+	if err == nil && !lastFromMe {
+		payload, _ := json.Marshal(aiInboundJobPayload{ConversationID: conversationID, MessageID: lastID})
+		if _, err := tx.Exec(ctx, `insert into messaging.outbox
+			(account_id, ordering_key, idempotency_key, kind, payload, max_attempts)
+			values ($1::uuid, $2, $3, $4, $5::jsonb, 5)
+			on conflict (account_id, idempotency_key) do nothing`,
+			accountID, conversationID, "ai-resume:"+conversationID+":"+lastID+":"+time.Now().UTC().Format("20060102T150405"),
+			AIInboundJobKind, payload); err != nil {
+			return conversationRow{}, err
+		}
+	}
+	if _, err := tx.Exec(ctx, `insert into messaging.audit_events
+		(account_id, actor_user_id, conversation_id, event_type, payload_json)
+		values ($1::uuid,$2::uuid,$3::uuid,'AI_RESUMED',jsonb_build_object('userId',$2::text))`,
+		accountID, userID, conversationID); err != nil {
+		return conversationRow{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return conversationRow{}, err
+	}
+	return s.GetConversation(ctx, accountID, conversationID)
 }

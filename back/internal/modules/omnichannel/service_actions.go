@@ -243,6 +243,32 @@ func (a *ActionsService) TakeConversation(ctx context.Context, accountID string,
 	return view, nil
 }
 
+// ResumeAI devolve a conversa para a IA (operador decide). Falha com conflito se a instancia
+// nao tem agente ativo e com transicao invalida em grupos/conversas encerradas.
+func (a *ActionsService) ResumeAI(ctx context.Context, accountID string, p auth.Principal, convID string) (ConversationView, error) {
+	if err := a.svc.requirePermission(ctx, accountID, p, "omnichannel.conversations.assign"); err != nil {
+		return ConversationView{}, err
+	}
+	if _, err := a.resolveConversation(ctx, accountID, p, convID); err != nil {
+		return ConversationView{}, err
+	}
+	row, err := a.store.ResumeAI(ctx, accountID, convID, p.UserID)
+	if err != nil {
+		return ConversationView{}, translate(err)
+	}
+	if err := a.store.SyncAssignedToID(ctx, accountID, convID); err != nil {
+		return ConversationView{}, err
+	}
+	view, err := conversationView(row)
+	if err != nil {
+		return ConversationView{}, err
+	}
+	a.publishConversationUpdated(ctx, accountID, view)
+	a.publisher.PublishOmnichannelEvent(ctx, newInvalidationSignal(
+		accountID, RealtimeInvalidationReasonAccessScopeChanged, time.Now().UTC()))
+	return view, nil
+}
+
 func (a *ActionsService) RequestHandoff(ctx context.Context, accountID string, p auth.Principal, convID string, in HandoffRequest) (HandoffView, error) {
 	if err := a.svc.requirePermission(ctx, accountID, p, "omnichannel.conversations.assign"); err != nil {
 		return HandoffView{}, err

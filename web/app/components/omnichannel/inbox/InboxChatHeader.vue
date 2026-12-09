@@ -2,7 +2,6 @@
 import {
   UAvatar,
   UButton,
-  UDashboardSidebarCollapse,
   UDashboardSidebarToggle,
   UDropdownMenu
 } from "#components";
@@ -23,6 +22,7 @@ const {
   onOpenWhatsAppSession,
   onToggleShowOutboundOperatorLabel,
   onTakeConversation,
+  onResumeAi,
   onReleaseConversation,
   onCloseConversation
 } = defineProps([
@@ -39,6 +39,7 @@ const {
   "onOpenWhatsAppSession",
   "onToggleShowOutboundOperatorLabel",
   "onTakeConversation",
+  "onResumeAi",
   "onReleaseConversation",
   "onCloseConversation"
 ]);
@@ -58,6 +59,17 @@ const adminMenuItems = computed(() => [
   ]
 ]);
 
+// A IA nao responde enquanto um humano esta com a conversa (aiStatus "human"). Em vez de
+// um "Assumir" enganoso, o operador ve quem esta atendendo e pode devolver para a IA.
+const showResumeAi = computed(
+  () =>
+    Boolean(activeConversation) &&
+    canManageConversation &&
+    activeConversation.status !== "CLOSED" &&
+    activeConversation.aiStatus === "human" &&
+    !activeConversationIsGroup.value
+);
+
 const activeConversationIsGroup = computed(() =>
   Boolean(activeConversation?.externalId?.toLowerCase().endsWith("@g.us"))
 );
@@ -67,7 +79,6 @@ const activeConversationIsGroup = computed(() =>
   <div class="chat-page__panel-header chat-page__chat-header">
     <div class="chat-page__chat-headline">
       <UDashboardSidebarToggle side="left" color="neutral" variant="ghost" class="lg:hidden" />
-      <UDashboardSidebarCollapse side="left" color="neutral" variant="ghost" class="hidden lg:inline-flex" />
 
       <template v-if="activeConversation">
         <UAvatar
@@ -78,12 +89,12 @@ const activeConversationIsGroup = computed(() =>
         />
         <div class="chat-page__contact-meta">
           <p class="chat-page__contact-name">{{ activeConversationLabel }}</p>
-          <div class="chat-page__contact-context">
-			<span v-if="activeConversationIsGroup" class="chat-page__contact-kind">Grupo</span>
-            <span>{{ getChannelLabel(activeConversation.channel) }}</span>
-            <span v-if="activeConversation.instanceId">
-              {{ activeConversation.instanceDisplayName || activeConversation.instanceName }}
-            </span>
+          <div
+            class="chat-page__contact-context"
+            :title="[getChannelLabel(activeConversation.channel), activeConversation.instanceDisplayName || activeConversation.instanceName].filter(Boolean).join(' · ')"
+          >
+            <span v-if="activeConversationIsGroup" class="chat-page__contact-kind">Grupo</span>
+            <span v-if="activeConversation.channel !== 'WHATSAPP'">{{ getChannelLabel(activeConversation.channel) }}</span>
             <span v-if="activeConversation.status !== 'OPEN'" class="chat-page__contact-status">
               {{ getStatusLabel(activeConversation.status) }}
             </span>
@@ -96,9 +107,20 @@ const activeConversationIsGroup = computed(() =>
 
     <div class="chat-page__chat-actions">
       <UDashboardSidebarToggle side="right" color="neutral" variant="ghost" class="lg:hidden" />
-      <UDashboardSidebarCollapse side="right" color="neutral" variant="ghost" class="hidden lg:inline-flex" />
       <UButton
-        v-if="activeConversation && canManageConversation && !activeConversation.assignedToId && activeConversation.status !== 'CLOSED'"
+        v-if="showResumeAi"
+        size="sm"
+        color="primary"
+        variant="solid"
+        icon="i-lucide-bot"
+        :loading="updatingHandoff"
+        :disabled="updatingHandoff"
+        @click="onResumeAi()"
+      >
+        Devolver para IA
+      </UButton>
+      <UButton
+        v-if="activeConversation && canManageConversation && !activeConversation.assignedToId && activeConversation.status !== 'CLOSED' && activeConversation.aiStatus !== 'human'"
         size="sm"
         color="primary"
         variant="solid"
@@ -128,7 +150,7 @@ const activeConversationIsGroup = computed(() =>
         Em atendimento
       </span>
       <UDropdownMenu
-        v-if="userRole === 'ADMIN'"
+        v-if="activeConversation && userRole === 'ADMIN'"
         :items="adminMenuItems"
         :content="{ side: 'bottom', align: 'end', sideOffset: 8 }"
       >
@@ -142,11 +164,12 @@ const activeConversationIsGroup = computed(() =>
         />
       </UDropdownMenu>
       <UButton
+        v-if="activeConversation"
         size="sm"
         color="neutral"
         variant="ghost"
         icon="i-lucide-circle-x"
-        :disabled="!activeConversation || !canManageConversation"
+        :disabled="!canManageConversation"
         @click="onCloseConversation()"
       >
         Encerrar

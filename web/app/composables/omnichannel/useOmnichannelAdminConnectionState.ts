@@ -1,4 +1,5 @@
 import { computed, type Ref } from "vue";
+import { isRealWhatsAppConnected } from "~/domain/omnichannel/connection-state";
 import type { WhatsAppQrCodeResponse, WhatsAppStatusResponse } from "~/types";
 
 export function useOmnichannelAdminConnectionState(options: {
@@ -14,10 +15,7 @@ export function useOmnichannelAdminConnectionState(options: {
 
   const connectionStateNormalized = computed(() => connectionState.value.trim().toLowerCase());
 
-  const isConnected = computed(() => {
-    const value = connectionStateNormalized.value;
-    return value === "open" || value === "connected";
-  });
+  const isConnected = computed(() => isRealWhatsAppConnected(options.statusResult.value));
 
   const connectionBadgeColor = computed(() => {
     if (isConnected.value) {
@@ -43,6 +41,8 @@ export function useOmnichannelAdminConnectionState(options: {
   const hasQrCode = computed(() => Boolean(qrImageSrc.value));
 
   const connectionStateLabel = computed(() => {
+    if (options.statusResult.value?.provider === "mock") return "Simulação (MOCK)";
+    if (options.statusResult.value?.isActive === false) return "Conexão desativada";
     const value = connectionStateNormalized.value;
     if (value === "open" || value === "connected") {
       return "Conectado";
@@ -78,6 +78,8 @@ export function useOmnichannelAdminConnectionState(options: {
   });
 
   const connectionAlertTitle = computed(() => {
+    if (options.statusResult.value?.provider === "mock") return "Conexão de teste (MOCK)";
+    if (options.statusResult.value?.isActive === false) return "Conexão desativada no cadastro";
     if (isConnected.value) {
       return "WhatsApp conectado";
     }
@@ -102,6 +104,8 @@ export function useOmnichannelAdminConnectionState(options: {
   });
 
   const connectionAlertDescription = computed(() => {
+    if (options.statusResult.value?.provider === "mock") return "Esta conexão simulada não recebe nem envia mensagens reais.";
+    if (options.statusResult.value?.isActive === false) return "Ative esta conexão no cadastro para disponibilizar suas conversas no inbox.";
     if (isConnected.value) {
       return "A inbox esta apta para receber e enviar mensagens em tempo real.";
     }

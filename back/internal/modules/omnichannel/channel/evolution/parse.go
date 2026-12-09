@@ -86,6 +86,13 @@ func (p *Provider) parseUpsert(instance string, data json.RawMessage) []channel.
 			continue
 		}
 		body := decodeMessageBody(m.Message)
+		if body.ReactionMessage != nil {
+			// Reacao nao e mensagem: vira evento proprio, aplicado na mensagem alvo.
+			if ev, ok := reactionEvent(instance, m, body); ok {
+				out = append(out, ev)
+			}
+			continue
+		}
 		msgType, content, media := interpretBody(body)
 		reply := replyReferenceFromBody(body)
 		// fromMe = enviada PELO celular pareado (ou eco do proprio envio da plataforma).
@@ -124,6 +131,37 @@ func (p *Provider) parseUpsert(instance string, data json.RawMessage) []channel.
 		return []channel.Event{{Kind: channel.EventIgnored, InstanceName: instance}}
 	}
 	return out
+}
+
+// reactionEvent traduz um reactionMessage do Baileys. A chave do evento e o id da PROPRIA
+// mensagem de reacao (cada troca/remocao e uma mensagem nova), o que mantem o dedupe correto.
+func reactionEvent(instance string, m *messageData, body messageBody) (channel.Event, bool) {
+	reaction := body.ReactionMessage
+	target := strings.TrimSpace(reaction.Key.ID)
+	eventID := strings.TrimSpace(m.Key.ID)
+	if target == "" || eventID == "" {
+		return channel.Event{}, false
+	}
+	actor := strings.TrimSpace(m.Key.Participant)
+	if actor == "" {
+		actor = strings.TrimSpace(m.Key.RemoteJid)
+	}
+	if m.Key.FromMe {
+		actor = ""
+	}
+	return channel.Event{
+		Kind:            channel.EventMessageReaction,
+		ExternalEventID: instance + ":react:" + eventID,
+		InstanceName:    instance,
+		OccurredAt:      occurredAt(m.MessageTimestamp),
+		Reaction: &channel.ReactionUpdate{
+			TargetExternalMessageID: target,
+			ContactExternalID:       strings.TrimSpace(m.Key.RemoteJid),
+			ActorExternalID:         actor,
+			FromMe:                  m.Key.FromMe,
+			Emoji:                   strings.TrimSpace(reaction.Text),
+		},
+	}, true
 }
 
 // parseUpdate traduz MESSAGES_UPDATE. Um update de ACK vira message_status
@@ -232,9 +270,10 @@ func dataEventName(data json.RawMessage) string {
 // messageData e o shape de uma mensagem no MESSAGES_UPSERT/UPDATE.
 type messageData struct {
 	Key struct {
-		RemoteJid string `json:"remoteJid"`
-		FromMe    bool   `json:"fromMe"`
-		ID        string `json:"id"`
+		RemoteJid   string `json:"remoteJid"`
+		FromMe      bool   `json:"fromMe"`
+		ID          string `json:"id"`
+		Participant string `json:"participant"`
 	} `json:"key"`
 	PushName         string          `json:"pushName"`
 	Message          json.RawMessage `json:"message"`
@@ -285,6 +324,14 @@ type messageBody struct {
 	ProtocolMessage *struct {
 		Type string `json:"type"`
 	} `json:"protocolMessage"`
+	ReactionMessage *struct {
+		Key struct {
+			ID        string `json:"id"`
+			RemoteJid string `json:"remoteJid"`
+			FromMe    bool   `json:"fromMe"`
+		} `json:"key"`
+		Text string `json:"text"`
+	} `json:"reactionMessage"`
 }
 
 type mediaContent struct {

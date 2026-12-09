@@ -1,4 +1,4 @@
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import type { Contact, TenantUser, WhatsAppInstanceRecord, WhatsAppStatusResponse } from "~/types";
 import { useOmnichannelInboxBootstrapLoaders } from "./useOmnichannelInboxBootstrapLoaders";
@@ -125,5 +125,57 @@ describe("bootstrap loaders por conta", () => {
     apiFetch.mockClear();
     await loaders.loadWhatsAppStatus({ force: true });
     expect(apiFetch).not.toHaveBeenCalled();
+  });
+
+  it("status ja conhecido e revalidado sem acender 'carregando' (nada de piscar o cabecalho)", async () => {
+    const loadingWhatsAppStatus = ref(false);
+    const whatsappStatus = ref<WhatsAppStatusResponse | null>({ configured: true, message: "antigo" } as WhatsAppStatusResponse);
+    const seen: boolean[] = [];
+    const apiFetch = vi.fn(async () => ({ configured: true, message: "novo" }));
+    const loaders = useOmnichannelInboxBootstrapLoaders({
+      tenantMaxUploadMb: ref(0),
+      whatsappStatus,
+      users: ref<TenantUser[]>([]),
+      contacts: ref<Contact[]>([]),
+      whatsappInstances: ref<WhatsAppInstanceRecord[]>([]),
+      whatsappInstanceAccessState: ref("resolved-nonempty"),
+      selectedInstanceId: ref("all"),
+      loadingWhatsAppStatus,
+      loadingUsers: ref(false),
+      loadingContacts: ref(false),
+      apiFetch: apiFetch as never,
+      sortContacts: vi.fn(),
+      getScopeIdentity: () => "account-a:0"
+    });
+    const stop = watch(loadingWhatsAppStatus, (value) => seen.push(value), { flush: "sync" });
+    await loaders.loadWhatsAppStatus({ force: true });
+    stop();
+
+    expect(seen).not.toContain(true);
+    expect(whatsappStatus.value?.message).toBe("novo");
+  });
+
+  it("na primeira carga (sem status) acende 'carregando' normalmente", async () => {
+    const loadingWhatsAppStatus = ref(false);
+    const seen: boolean[] = [];
+    const loaders = useOmnichannelInboxBootstrapLoaders({
+      tenantMaxUploadMb: ref(0),
+      whatsappStatus: ref<WhatsAppStatusResponse | null>(null),
+      users: ref<TenantUser[]>([]),
+      contacts: ref<Contact[]>([]),
+      whatsappInstances: ref<WhatsAppInstanceRecord[]>([]),
+      whatsappInstanceAccessState: ref("resolved-nonempty"),
+      selectedInstanceId: ref("all"),
+      loadingWhatsAppStatus,
+      loadingUsers: ref(false),
+      loadingContacts: ref(false),
+      apiFetch: (async () => ({ configured: true })) as never,
+      sortContacts: vi.fn(),
+      getScopeIdentity: () => "account-a:0"
+    });
+    const stop = watch(loadingWhatsAppStatus, (value) => seen.push(value), { flush: "sync" });
+    await loaders.loadWhatsAppStatus({ force: true });
+    stop();
+    expect(seen).toEqual([true, false]);
   });
 });

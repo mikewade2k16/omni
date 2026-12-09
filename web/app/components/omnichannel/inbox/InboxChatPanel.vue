@@ -114,6 +114,7 @@ const emit = defineEmits<{
       | "scroll-to-latest"
       | "close-conversation"
       | "take-conversation"
+      | "resume-ai"
       | "release-conversation"
       | "open-whatsapp-session"
       | "clear-reply"
@@ -446,6 +447,17 @@ function shouldHandleGlobalReplyEscape(event: KeyboardEvent) {
 }
 
 function onGlobalComposerKeydown(event: KeyboardEvent) {
+  if (
+    event.key === "Escape" &&
+    selectionMode.value &&
+    !event.defaultPrevented &&
+    !isTextEditingElement(document.activeElement)
+  ) {
+    event.preventDefault();
+    clearSelection();
+    return;
+  }
+
   if (shouldHandleGlobalReplyEscape(event)) {
     event.preventDefault();
     onClearReplyWithFocus();
@@ -921,6 +933,7 @@ const headerBindings = computed(() => ({
   onToggleShowOutboundOperatorLabel: (value: boolean) => emit("update:show-outbound-operator-label", value),
   onCloseConversation: () => emit("close-conversation"),
   onTakeConversation: () => emit("take-conversation"),
+  onResumeAi: () => emit("resume-ai"),
   onReleaseConversation: () => emit("release-conversation")
 }));
 

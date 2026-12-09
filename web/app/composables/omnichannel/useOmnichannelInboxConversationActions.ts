@@ -103,6 +103,32 @@ export function useOmnichannelInboxConversationActions(options: {
     }
   }
 
+  async function resumeAi() {
+    if (!options.canManageConversation.value) {
+      options.sendError.value = "Seu perfil e somente leitura nesta inbox.";
+      return;
+    }
+
+    const conversationId = options.activeConversationId.value;
+    if (!conversationId) {
+      return;
+    }
+
+    options.updatingHandoff.value = true;
+    try {
+      const updated = await options.apiFetch<Conversation>(`/conversations/${conversationId}/resume-ai`, {
+        method: "POST"
+      });
+
+      options.upsertConversation(updated);
+      options.assigneeModel.value = updated.assignedToId ?? UNASSIGNED_VALUE;
+    } catch (error) {
+      options.sendError.value = getApiErrorMessage(error, "Nao foi possivel devolver esta conversa para a IA.");
+    } finally {
+      options.updatingHandoff.value = false;
+    }
+  }
+
   async function releaseConversation() {
     if (!options.canManageConversation.value) {
       options.sendError.value = "Seu perfil e somente leitura nesta inbox.";
@@ -150,6 +176,7 @@ export function useOmnichannelInboxConversationActions(options: {
     updateConversationStatus,
     updateConversationAssignee,
     takeConversation,
+    resumeAi,
     releaseConversation,
     openSandboxTestConversation
   };

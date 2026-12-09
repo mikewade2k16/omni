@@ -124,12 +124,13 @@ func (s *Store) UpsertAIDispatch(ctx context.Context, accountID, conversationID,
 
 	// Primeiro reconhece reentrega de uma mensagem que já passou por qualquer dispatch, inclusive
 	// completed/failed. Isso evita uma nova chamada ao modelo quando o webhook é repetido depois
-	// que a janela original terminou.
+	// que a janela original terminou. Dispatch CANCELADO nao conta: a mensagem nunca foi
+	// respondida e, se a conversa voltou a ser da IA (ai_active, checado acima), ela responde.
 	var existing AIDispatchRecord
 	existing, err = scanAIDispatch(tx.QueryRow(ctx, `select `+aiDispatchColumns+`
 		from messaging.ai_dispatches
 		where account_id = $1::uuid and conversation_id = $2::uuid
-		  and $3::uuid = any(message_ids)
+		  and $3::uuid = any(message_ids) and status <> 'cancelled'
 		order by created_at desc, id desc limit 1`, accountID, conversationID, messageID))
 	if err == nil {
 		if err := tx.Commit(ctx); err != nil {

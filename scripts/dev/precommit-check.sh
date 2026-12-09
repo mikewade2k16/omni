@@ -100,6 +100,20 @@ else
   echo "nada a checar"
 fi
 
+# Testes de regressao do inbox: pegam bugs de comportamento (tela piscando, resposta sem corpo,
+# estado de acesso derrubado) que lint e tipos nao enxergam. So roda se o omnichannel mudou.
+omni_web=0
+for f in "${files[@]}"; do
+  case "$f" in web/app/*omnichannel* | web/app/types/* | web/app/domain/omnichannel/*) omni_web=1 ;; esac
+done
+step "Testes do omnichannel (web)"
+if [ "$omni_web" -eq 1 ]; then
+  (cd web && node node_modules/vitest/vitest.mjs run app/composables/omnichannel app/components/omnichannel app/domain/omnichannel) \
+    && echo "ok" || fail "testes do omnichannel (cd web && npx vitest run app/composables/omnichannel app/domain/omnichannel)"
+else
+  echo "nada a checar"
+fi
+
 printf '\n'
 if [ "${#failures[@]}" -gt 0 ]; then
   echo "FALHOU (${#failures[@]}):"

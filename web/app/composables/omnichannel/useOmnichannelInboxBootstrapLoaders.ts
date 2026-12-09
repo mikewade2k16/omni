@@ -81,7 +81,11 @@ export function useOmnichannelInboxBootstrapLoaders(options: {
     }
 
     const request = (async () => {
-      options.loadingWhatsAppStatus.value = true;
+      // Revalidacao silenciosa: com um status ja conhecido nao acende "carregando", senao o
+      // cabecalho e os avisos piscam a cada consulta/poll.
+      if (!options.whatsappStatus.value) {
+        options.loadingWhatsAppStatus.value = true;
+      }
       try {
         const query = new URLSearchParams();
         if (options.selectedInstanceId.value && options.selectedInstanceId.value !== "all") {

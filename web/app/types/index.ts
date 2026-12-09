@@ -95,12 +95,7 @@ export type MessageOrigin = 'contact' | 'human' | 'ai' | 'provider_device' | 'sy
 export type MessageMediaState = '' | 'pending' | 'ready' | 'failed'
 export type ConversationStatus = 'OPEN' | 'PENDING' | 'CLOSED'
 export type ConversationAIStatus =
-  | 'idle'
-  | 'analyzing'
-  | 'transferring'
-  | 'awaiting_client'
-  | 'human'
-  | 'closed'
+  'idle' | 'analyzing' | 'transferring' | 'awaiting_client' | 'human' | 'closed'
 
 export interface MessageReplyTo {
   messageId: string | null
@@ -203,6 +198,8 @@ export interface Conversation {
 
 export interface WhatsAppStatusResponse {
   configured: boolean
+  provider?: string
+  isActive?: boolean
   message?: string
   instanceId?: string
   instanceName?: string

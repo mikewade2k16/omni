@@ -126,7 +126,9 @@ export function useOmnichannelInboxMessageReactions(options: {
     });
 
     try {
-      const updated = await options.apiFetch<Message>(
+      // O backend responde 204 (sem corpo): a reacao persistida chega depois pelo eco do
+      // provider. Sem mensagem na resposta, mantem-se o estado otimista ja aplicado.
+      const updated = await options.apiFetch<Message | null | undefined>(
         `/conversations/${conversationId}/messages/${params.messageId}/reaction`,
         {
           method: "POST",
@@ -136,8 +138,10 @@ export function useOmnichannelInboxMessageReactions(options: {
         }
       );
 
-      options.messages.value = options.mergeMessages(options.messages.value, [updated]);
-      options.updateConversationPreviewFromMessage(updated);
+      if (updated && typeof updated === "object" && "id" in updated) {
+        options.messages.value = options.mergeMessages(options.messages.value, [updated]);
+        options.updateConversationPreviewFromMessage(updated);
+      }
     } catch (error) {
       options.sendError.value = formatSendError(error, "Nao foi possivel enviar a reacao.");
       void options.loadConversationMessages(conversationId, { forceRefresh: true });

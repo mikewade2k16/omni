@@ -35,6 +35,8 @@ type inboundWrite struct {
 	Message *inboundMessageWrite
 	// Status != nil => ACK do provider: atualiza a mensagem existente sem regressao.
 	Status *inboundStatusWrite
+	// Reaction != nil => reacao a uma mensagem existente (nao cria mensagem nem conversa).
+	Reaction *inboundReactionWrite
 }
 
 // inboundResult carrega o desfecho da persistencia. Duplicate=true quando o evento ja existia
@@ -51,6 +53,15 @@ type inboundResult struct {
 	ProviderStatus    string
 	ProviderStatusAt  time.Time
 	ProviderErrorCode string
+	ReactionChanged   bool
+}
+
+type inboundReactionWrite struct {
+	TargetExternalMessageID string
+	ActorExternalID         string
+	FromMe                  bool
+	Emoji                   string
+	OccurredAt              time.Time
 }
 
 // inboundMessageWrite e a mensagem inbound a persistir (ja canonica).
@@ -190,6 +201,14 @@ func (s *Store) persistInbound(ctx context.Context, w inboundWrite,
 			return inboundResult{}, err
 		}
 	}
+	if w.Reaction != nil {
+		actor := reactionActorForProvider(w.Reaction.FromMe, w.Reaction.ActorExternalID)
+		result.MessageID, result.ReactionChanged, err = s.applyMessageReactionTx(ctx, tx, w.AccountID,
+			w.InstanceName, w.Reaction.TargetExternalMessageID, actor, w.Reaction.Emoji, w.Reaction.OccurredAt)
+		if err != nil {
+			return inboundResult{}, err
+		}
+	}
 
 	if err := tx.Commit(ctx); err != nil {
 		return inboundResult{}, err
@@ -259,6 +278,21 @@ func (s *Store) writeInboundMessage(ctx context.Context, tx pgx.Tx, w inboundWri
 				contact_phone = case when excluded.extracted_fields->>'source_kind'='group_message'
 					then null else coalesce(nullif(excluded.contact_phone, ''), conversations.contact_phone) end,
 				contact_avatar_url = coalesce(nullif(excluded.contact_avatar_url, ''), conversations.contact_avatar_url),
+				-- Conversa criada antes do vinculo do numero existir fica 'unresolved'. Quando o
+				-- vinculo vigente passa a resolver, ela adota o mesmo vinculo de uma conversa nova.
+				-- 'quarantined' e 'resolved' nunca mudam aqui (reatribuicao e da API de bindings).
+				client_account_id = case when conversations.client_binding_state='unresolved'
+					and excluded.client_binding_state='resolved'
+					then excluded.client_account_id else conversations.client_account_id end,
+				channel_client_binding_id = case when conversations.client_binding_state='unresolved'
+					and excluded.client_binding_state='resolved'
+					then excluded.channel_client_binding_id else conversations.channel_client_binding_id end,
+				client_bound_at = case when conversations.client_binding_state='unresolved'
+					and excluded.client_binding_state='resolved'
+					then excluded.client_bound_at else conversations.client_bound_at end,
+				client_binding_state = case when conversations.client_binding_state='unresolved'
+					and excluded.client_binding_state='resolved'
+					then 'resolved' else conversations.client_binding_state end,
 				updated_at = now()
 		returning
 			id::text,

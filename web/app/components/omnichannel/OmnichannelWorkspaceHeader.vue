@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import AppPanelButton from '~/components/ui/AppPanelButton.vue'
 import AppSelectField from '~/components/ui/AppSelectField.vue'
 import { useOmnichannelGlobalAI } from '~/composables/omnichannel/useOmnichannelGlobalAI'
+import LegacyMarker from '~/components/admin/LegacyMarker.vue'
+import { whatsappProviderLabel } from '~/domain/omnichannel/connection-state'
 
 const props = withDefaults(
   defineProps<{
@@ -12,6 +13,7 @@ const props = withDefaults(
     description: string
     color: 'error' | 'warning' | 'success'
     connected?: boolean
+    provider?: string
     configured?: boolean
     canConnect?: boolean
     clientValue?: string
@@ -43,13 +45,29 @@ const workspaceLink = computed(() =>
 const configLabel = computed(() =>
   props.mode === 'inbox' ? 'Configurar' : 'Configurar atendimento',
 )
-const displayTitle = computed(() =>
-  props.connected ? 'WhatsApp conectado' : 'WhatsApp desconectado',
-)
+const menuItems = computed(() => {
+  const items: Array<Record<string, unknown>> = []
+  if (canManageAutomation.value) {
+    items.push({
+      label: workspaceLink.value.label,
+      icon: workspaceLink.value.icon,
+      to: workspaceLink.value.to,
+    })
+  }
+  items.push({
+    label: configLabel.value,
+    icon: 'i-lucide-settings-2',
+    onSelect: () => emit('configure'),
+  })
+  return [items]
+})
+const isMock = computed(() => props.provider === 'mock')
+const providerLabel = computed(() => whatsappProviderLabel(props.provider))
+const displayTitle = computed(() => (isMock.value ? 'Conexão de teste' : props.title))
 const displayDescription = computed(() =>
-  props.connected ? 'Canal pronto para atendimento.' : 'Gere o QR Code e pareie o WhatsApp.',
+  isMock.value ? 'Esta conexão simulada não recebe nem envia mensagens reais.' : props.description,
 )
-const displayColor = computed(() => (props.connected ? 'success' : 'warning'))
+const displayColor = computed(() => (isMock.value ? 'warning' : props.color))
 </script>
 
 <template>
@@ -59,15 +77,13 @@ const displayColor = computed(() => (props.connected ? 'success' : 'warning'))
       :class="`omnichannel-workspace-header__connection--${displayColor}`"
       role="status"
       aria-live="polite"
+      :title="`${providerLabel} · ${displayDescription}`"
     >
-      <span class="omnichannel-workspace-header__pilot">Piloto Evolution</span>
-      <span aria-hidden="true" class="omnichannel-workspace-header__separator">·</span>
+      <LegacyMarker v-if="isMock" kind="mock" label="Conexão sem WhatsApp real" />
       <span aria-hidden="true" class="omnichannel-workspace-header__dot"></span>
       <strong>{{ displayTitle }}</strong>
-      <span aria-hidden="true" class="omnichannel-workspace-header__separator">·</span>
-      <span class="omnichannel-workspace-header__description">{{ displayDescription }}</span>
       <UButton
-        v-if="canConnect && !connected"
+        v-if="canConnect && !connected && !isMock"
         class="omnichannel-workspace-header__connect"
         size="xs"
         color="primary"
@@ -111,19 +127,16 @@ const displayColor = computed(() => (props.connected ? 'success' : 'warning'))
         </span>
       </div>
 
-      <NuxtLink
-        v-if="canManageAutomation"
-        :to="workspaceLink.to"
-        class="omnichannel-workspace-header__link"
-      >
-        <UIcon :name="workspaceLink.icon" aria-hidden="true" />
-        {{ workspaceLink.label }}
-      </NuxtLink>
-
-      <AppPanelButton variant="ghost" @click="emit('configure')">
-        <UIcon name="i-lucide-settings-2" aria-hidden="true" />
-        {{ configLabel }}
-      </AppPanelButton>
+      <UDropdownMenu :items="menuItems" :content="{ side: 'bottom', align: 'end', sideOffset: 6 }">
+        <UButton
+          size="sm"
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-ellipsis"
+          aria-label="Opções do atendimento"
+          title="Opções"
+        />
+      </UDropdownMenu>
     </div>
   </div>
 </template>

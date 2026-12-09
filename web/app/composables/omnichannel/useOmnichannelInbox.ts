@@ -6,6 +6,7 @@ import type {
   Message,
   MessageType,
 } from "~/types";
+import { canUseSoftRefresh, createSoftRefresher } from "~/composables/omnichannel/useOmnichannelSoftRefresh";
 import { useOmnichannelInboxRealtime } from "~/composables/omnichannel/useOmnichannelInboxRealtime";
 import {
   refreshAuthorizedActiveConversation,
@@ -1230,11 +1231,34 @@ export function useOmnichannelInbox() {
     }
   }
 
+  const softRefresher = createSoftRefresher({
+    getActiveConversationId: () => activeConversationId.value,
+    reloadConversations: () =>
+      loadConversations({ skipOpenSync: true, preserveActive: true, autoSelect: false, silent: true }),
+    reloadActiveConversationMessages: (conversationId) =>
+      refreshConversationMessages(conversationId, {
+        silent: true,
+        syncHistory: false,
+        // Refresh em segundo plano nunca puxa paginas antigas: so atualiza o fim da conversa.
+        ensureUnreadBoundary: false
+      })
+  });
+
   async function refreshAuthorizedScope(optionsArg: {
     event?: OmnichannelScopeInvalidationEvent | null;
     invalidateInFlight?: boolean;
     clearAll?: boolean;
   } = {}) {
+    if (canUseSoftRefresh({
+      event: optionsArg.event,
+      clearAll: optionsArg.clearAll,
+      invalidateInFlight: optionsArg.invalidateInFlight,
+      accessState: whatsappInstanceAccessState.value
+    })) {
+      await softRefresher.refresh();
+      return;
+    }
+
     const preferredConversationId = activeConversationId.value;
     if (optionsArg.invalidateInFlight) {
       scopeInvalidation.advanceDataGeneration();
@@ -1379,7 +1403,7 @@ export function useOmnichannelInbox() {
         return;
       }
 
-      await loadConversations({ skipOpenSync: true, preserveActive: true });
+      await loadConversations({ skipOpenSync: true, preserveActive: true, silent: true });
       if (conversations.value.some((entry) => entry.id === conversationId)) {
         composeConversation.value = null;
       }
@@ -1408,6 +1432,7 @@ export function useOmnichannelInbox() {
     updateConversationStatus,
     updateConversationAssignee,
     takeConversation,
+    resumeAi,
     releaseConversation,
     openSandboxTestConversation
   } = useOmnichannelInboxConversationActions({
@@ -1725,6 +1750,7 @@ export function useOmnichannelInbox() {
     activeConversation,
     activeConversationId,
     activeConversationLabel,
+    closeActiveConversation: clearActiveConversationProjection,
     contacts,
     filteredContacts,
     isGroupConversation,
@@ -1783,6 +1809,7 @@ export function useOmnichannelInbox() {
     updateConversationStatus,
     updateConversationAssignee,
     takeConversation,
+    resumeAi,
     releaseConversation,
     loadContacts,
     loadGroupParticipants,

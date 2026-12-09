@@ -580,7 +580,6 @@ onUpdated(() => {
     v-model:collapsed="collapsedModel"
     side="left"
     resizable
-    collapsible
     :min-size="18"
     :default-size="24"
     :max-size="36"

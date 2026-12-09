@@ -374,20 +374,25 @@ export function useOmnichannelWhatsAppSession() {
 
     try {
       const normalizedDisplayName = normalizeText(displayName.value);
-      const response = await apiFetch<WhatsAppBootstrapResponse>("/tenant/whatsapp/bootstrap", {
-        method: "POST",
-        body: {
-          instanceId: selectedInstance.value?.id ?? undefined,
-          displayName: normalizedDisplayName || undefined
-        }
-      });
+      const selected = selectedInstance.value;
+      const response = selected
+        ? { instanceId: selected.id, instanceName: selected.instanceName }
+        : await apiFetch<WhatsAppBootstrapResponse>("/tenant/whatsapp/bootstrap", {
+          method: "POST",
+          body: {
+            provider: "evolution",
+            instanceName: `omni-${crypto.randomUUID()}`,
+            displayName: normalizedDisplayName || undefined
+          }
+        });
 
       // Bootstrap so GARANTE a instancia no banco. E o CONNECT que manda a Evolution iniciar a
       // sessao e emitir o QR — sem ele o /qrcode fica sempre vazio (o QR nunca e gerado).
       await apiFetch<WhatsAppBootstrapResponse>("/tenant/whatsapp/connect", {
         method: "POST",
         body: {
-          instanceId: response.instanceId ?? selectedInstance.value?.id ?? undefined
+          instanceId: response.instanceId ?? selectedInstance.value?.id ?? undefined,
+          instanceName: response.instanceName
         }
       });
 

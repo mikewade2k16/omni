@@ -1,3 +1,5 @@
+import { stabilizeById } from "~/composables/omnichannel/useOmnichannelStableList";
+import { keepScrollAnchorWhilePrepending } from "~/composables/omnichannel/useOmnichannelScrollAnchor";
 import { nextTick, type Ref, watch } from "vue";
 import type { Conversation, GroupParticipant, Message } from "~/types";
 import { ApiClientError } from "~/composables/useApi";
@@ -364,7 +366,7 @@ export function useOmnichannelInboxHistory(options: {
 
       if (options.activeConversationId.value === conversationId) {
         options.visibleMessagesConversationId.value = conversationId;
-        options.messages.value = nextMessages;
+        options.messages.value = stabilizeById(options.messages.value, nextMessages);
         options.hasMoreMessages.value = nextHasMore;
 
         if (refreshOptions.ensureUnreadBoundary !== false) {
@@ -547,6 +549,8 @@ export function useOmnichannelInboxHistory(options: {
     append?: boolean;
     preserveActive?: boolean;
     autoSelect?: boolean;
+    // Atualizacao em segundo plano: nao acende "Atualizando conversas..." nem desloca a lista.
+    silent?: boolean;
   } = {}) {
     const scopeGeneration = currentScopeGeneration();
     const whatsappAccessResolved = options.whatsappInstanceAccessState.value === "resolved-nonempty";
@@ -598,7 +602,9 @@ export function useOmnichannelInboxHistory(options: {
     if (append) {
       options.loadingMoreConversations.value = true;
     } else {
-      options.loadingConversations.value = true;
+      if (!loadOptions.silent) {
+        options.loadingConversations.value = true;
+      }
       options.hasMoreConversations.value = false;
       options.nextConversationsCursor.value = null;
     }
@@ -667,9 +673,12 @@ export function useOmnichannelInboxHistory(options: {
             : options.conversations.value.find((entry) => {
                 return entry.id === options.activeConversationId.value;
               });
-          options.conversations.value = mergeConversationsById(
-            activeConversation ? [activeConversation] : [],
-            receivedConversations
+          options.conversations.value = stabilizeById(
+            options.conversations.value,
+            mergeConversationsById(
+              activeConversation ? [activeConversation] : [],
+              receivedConversations
+            )
           );
         }
         options.hasMoreConversations.value = Boolean(page.hasMore);
@@ -688,7 +697,7 @@ export function useOmnichannelInboxHistory(options: {
 
         if (
           !append &&
-          loadOptions.autoSelect !== false &&
+          loadOptions.autoSelect === true &&
           !options.activeConversationId.value &&
           options.conversations.value.length > 0
         ) {
@@ -773,8 +782,14 @@ export function useOmnichannelInboxHistory(options: {
       ) {
         return;
       }
-      options.messages.value = options.mergeMessages(response.messages, options.messages.value);
-      options.hasMoreMessages.value = response.hasMore;
+      await keepScrollAnchorWhilePrepending(
+        options.chatBodyRef.value,
+        () => {
+          options.messages.value = options.mergeMessages(response.messages, options.messages.value);
+          options.hasMoreMessages.value = response.hasMore;
+        },
+        () => nextTick()
+      );
       guard += 1;
     }
   }

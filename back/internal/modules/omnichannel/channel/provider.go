@@ -166,6 +166,9 @@ type EventKind string
 const (
 	EventMessageReceived EventKind = "message_received"
 	EventMessageStatus   EventKind = "message_status"
+	// EventMessageReaction: alguem reagiu (ou removeu a reacao) a UMA mensagem existente.
+	// Nao cria mensagem nem conversa; so altera a projecao de reacoes da mensagem alvo.
+	EventMessageReaction EventKind = "message_reaction"
 	EventSessionStatus   EventKind = "session_status"
 	EventQRUpdated       EventKind = "qr_updated"
 	// EventIgnored: o provider mandou algo que nao viramos dominio (presenca, typing,
@@ -184,7 +187,19 @@ type Event struct {
 	OccurredAt      time.Time
 	Message         *InboundMessage
 	Status          *StatusUpdate
+	Reaction        *ReactionUpdate
 	Session         *SessionState
+}
+
+// ReactionUpdate e a reacao canonica, independente do provider. Emoji vazio = remocao.
+// ActorExternalID e quem reagiu (jid/id do provider; vazio quando FromMe). Adapters novos
+// (WAHA, Meta Cloud) so traduzem o payload deles para este shape.
+type ReactionUpdate struct {
+	TargetExternalMessageID string
+	ContactExternalID       string // conversa onde esta a mensagem alvo
+	ActorExternalID         string
+	FromMe                  bool // reacao feita pelo aparelho/plataforma da propria conta
+	Emoji                   string
 }
 
 // InboundMessage e a mensagem recebida, ja canonica. Os campos espelham messaging.messages

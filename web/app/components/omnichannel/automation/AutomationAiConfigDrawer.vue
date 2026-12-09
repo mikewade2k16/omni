@@ -64,78 +64,99 @@ const clients = computed(() => {
 const tabs = computed(() =>
   [
     {
-      key: 'operacao' as const,
-      label: 'Saúde e rollout',
-      icon: 'i-lucide-activity',
-      allowed: props.canManageSettings || Boolean(props.canAudit),
-    },
-    {
-      key: 'credenciais' as const,
-      label: 'Chaves de IA',
-      icon: 'i-lucide-key-round',
-      allowed: props.canManageAgents,
-    },
-    {
       key: 'atendimento' as const,
       label: 'Atendimento',
       icon: 'i-lucide-sliders-horizontal',
+      advanced: false,
       allowed: props.canManageSettings,
-    },
-    {
-      key: 'clientes' as const,
-      label: 'Clientes por canal',
-      icon: 'i-lucide-network',
-      allowed: props.canManageInstances,
     },
     {
       key: 'whatsapp' as const,
       label: 'WhatsApp',
       icon: 'i-lucide-message-circle',
+      advanced: false,
       allowed: props.canManageInstances,
     },
     {
       key: 'ia' as const,
       label: 'IA',
       icon: 'i-lucide-sparkles',
+      advanced: false,
       allowed: props.canManageAgents,
+    },
+    {
+      key: 'operacao' as const,
+      label: 'Saúde e rollout',
+      icon: 'i-lucide-activity',
+      advanced: true,
+      allowed: props.canManageSettings || Boolean(props.canAudit),
+    },
+    {
+      key: 'credenciais' as const,
+      label: 'Chaves de IA',
+      icon: 'i-lucide-key-round',
+      advanced: true,
+      allowed: props.canManageAgents,
+    },
+    {
+      key: 'clientes' as const,
+      label: 'Clientes por canal',
+      icon: 'i-lucide-network',
+      advanced: true,
+      allowed: props.canManageInstances,
     },
     {
       key: 'setores' as const,
       label: 'Setores',
       icon: 'i-lucide-layers',
+      advanced: true,
       allowed: props.canManageSettings,
     },
     {
       key: 'filas' as const,
       label: 'Filas',
       icon: 'i-lucide-users',
+      advanced: true,
       allowed: props.canManageSettings,
     },
     {
       key: 'regras' as const,
       label: 'Regras',
       icon: 'i-lucide-git-branch',
+      advanced: true,
       allowed: props.canManageSettings,
     },
     {
       key: 'politicas' as const,
       label: 'Handoff',
       icon: 'i-lucide-route',
+      advanced: true,
       allowed: props.canManageSettings,
     },
     {
       key: 'tools' as const,
       label: 'Tools e conhecimento',
       icon: 'i-lucide-database-zap',
+      advanced: true,
       allowed: props.canManageAgents,
     },
     {
       key: 'instagram' as const,
       label: 'Instagram',
       icon: 'i-lucide-instagram',
+      advanced: true,
       allowed: props.canManageInstances,
     },
   ].filter((tab) => tab.allowed),
+)
+
+const showAdvanced = ref(false)
+const basicTabs = computed(() => tabs.value.filter((tab) => !tab.advanced))
+const advancedTabs = computed(() => tabs.value.filter((tab) => tab.advanced))
+const visibleTabs = computed(() =>
+  showAdvanced.value || advancedTabs.value.some((tab) => tab.key === activeTab.value)
+    ? tabs.value
+    : basicTabs.value,
 )
 
 function setTab(tab: ConfigTab): void {
@@ -164,7 +185,9 @@ watch(
   () => props.open,
   (open) => {
     if (!open) return
-    const firstTab = requestedTab() || tabs.value[0]?.key || 'atendimento'
+    showAdvanced.value = false
+    const firstTab =
+      requestedTab() || basicTabs.value[0]?.key || tabs.value[0]?.key || 'atendimento'
     activeTab.value = firstTab
     visited.value = new Set([firstTab])
   },
@@ -186,13 +209,13 @@ watch(
     v-model:mode="mode"
     :model-value="open"
     title="Configurar atendimento"
-    subtitle="Automação do cliente, conexão do WhatsApp e agente de IA em um único lugar."
+    subtitle="Conexão do WhatsApp, atendimento e IA. Opções avançadas ficam em Avançado."
     @update:model-value="emit('update:open', $event)"
   >
     <div class="calendar-config-drawer automation-ai-drawer">
       <nav class="calendar-config__tabs" aria-label="Seções da configuração">
         <button
-          v-for="tab in tabs"
+          v-for="tab in visibleTabs"
           :key="tab.key"
           type="button"
           class="calendar-config__tab"
@@ -201,6 +224,19 @@ watch(
         >
           <UIcon :name="tab.icon" aria-hidden="true" />
           <span>{{ tab.label }}</span>
+        </button>
+        <button
+          v-if="advancedTabs.length"
+          type="button"
+          class="calendar-config__tab"
+          :aria-expanded="showAdvanced"
+          @click="showAdvanced = !showAdvanced"
+        >
+          <UIcon
+            :name="showAdvanced ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+            aria-hidden="true"
+          />
+          <span>{{ showAdvanced ? 'Menos opções' : 'Avançado' }}</span>
         </button>
       </nav>
 

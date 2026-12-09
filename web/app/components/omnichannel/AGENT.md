@@ -2,7 +2,43 @@
 
 Front do modulo **omnichannel** (inbox de atendimento WhatsApp). Rota `/omnichannel`.
 
+### PENDENTE — realtime por usuário (decidido em 2026-12-09)
+
+O canal atual é account-wide e só carrega um sinal opaco (`omnichannel.invalidate`); o front relê
+conversas em segundo plano. Está decidido migrar para eventos com conteúdo entregues **por usuário**,
+sem etapa intermediária. Plano, riscos e testes obrigatórios: `docs/omnichannel/REALTIME_POR_USUARIO.md`.
+Ao mexer neste módulo, lembrar o responsável de que a migração está pendente.
+
+## Regras de comportamento do inbox (2026-12-09) — cobertas por testes
+
+- **Evento de mensagem nunca derruba a tela.** `message_changed` (resposta, ACK, reacao, apagar)
+  usa o refresh SUAVE (`useOmnichannelSoftRefresh.ts`): relê conversas e a conversa aberta em
+  segundo plano (`loadConversations({ silent: true })`). O estado de acesso
+  (`whatsappInstanceAccessState`) so vira `loading` no refresh completo (`access_scope_changed`,
+  `history_reset`, troca de conta). Um novo ponto que escreva `"loading"` quebra o teste-guarda.
+- `loadWhatsAppStatus` so acende `loadingWhatsAppStatus` na PRIMEIRA carga; revalidar com um status
+  conhecido e silencioso (senao o cabecalho pisca a cada poll).
+- Acoes cujo endpoint responde 204 (reacao) nao podem assumir corpo: manter o estado otimista.
+- Esc fecha, em cascata: modal/menu -> emoji/contatos -> resposta -> selecao -> conversa. O inbox nao
+  abre a primeira conversa sozinho (`autoSelect` so com `true`). A conversa abre na primeira nao lida
+  ou no fim e reaplica o alvo enquanto imagens/midias carregam (ate 3 s ou ate a primeira interacao).
+- Conexao WhatsApp desconectada bloqueia a lista e o chat (`shouldBlockInboxForWhatsAppDisconnect`);
+  nao bloqueia com varias conexoes em "todas", provedor instavel, mock ou filtro Instagram.
+- Reacoes vivem em `messages.metadata_json.reactions` (backend); o painel so desenha.
+
+**Automacao:** `npm run precommit:check` roda `vitest` do omnichannel quando ele muda. No navegador:
+`qa-bot/omnichannel_guard.py` (reload da pagina, lista piscando, erros de console, 5xx). Rodar com
+autorizacao explicita; `--allow-send` so com uma conversa de teste.
+
 ## Direcao vigente — 2026-07-20
+
+Correção de sessão/status (2026-12-09): o cabeçalho lê o provider real da resposta,
+respeita título/descrição/cor recebidos e marca `mock` como conexão simulada com
+`LegacyMarker` para admin. Mock e instância desativada nunca significam WhatsApp
+real pronto. Reconectar uma instância existente chama `/connect` com seu ID/nome,
+sem bootstrap de outra conexão. Nova conexão envia `provider=evolution` e nome
+único; o connect preserva o `instanceName` retornado, inclusive quando a resposta
+não inclui `instanceId`. Automação WAHA não é alterada por esse fluxo.
 
 O inbox agora atende a arquitetura hibrida descrita em
 `docs/omnichannel/PLANO_TECNICO_EVOLUCAO.md`: Go/PostgreSQL sao autoritativos; n8n apenas

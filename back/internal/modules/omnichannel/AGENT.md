@@ -5,6 +5,24 @@ PostgreSQL como fontes de verdade.
 Schema `messaging.*`. Plano canônico: `docs/omnichannel/PLANO_ATENDIMENTO.md`.
 Specs por fase: `docs/omnichannel/specs/OMNI-F*.md`.
 
+Diagnóstico local de inbox vazio (2026-12-09): a Evolution recebia mensagens em
+`mk-teste`, mas a instância estava inativa no cadastro e o default apontava para
+`omni-main` mock. A conexão Evolution foi reativada e promovida a default na conta
+Crow; o mock vazio foi desativado, preservando cadastro e histórico. A visibilidade continua exigindo
+membership, módulo, permissões e grant da conexão. Não existe sincronização com
+a Automação WAHA: os módulos e seus números permanecem independentes.
+
+Correção local de acesso (2026-12-09): o usuário desenvolvedor da conta Crow recebeu
+o papel `omnichannel.manager`, clonado do template do catálogo e adicionado sem
+remover seus papéis existentes, conforme a regra de acesso de desenvolvimento
+solicitada pelo usuário. O grant `manage` da conexão permanece explícito; nenhum
+bypass de RBAC ou isolamento por conta foi introduzido no frontend/backend.
+
+Configuração local Crow (2026-12-07): o Atendente Tony AI referencia a mesma
+credencial do cofre usada pelo Crow Assistant em `response_credential_id`, com
+nova versão publicada e versão anterior preservada para rollback. O agente
+permanece desabilitado até o teste operacional; nenhuma chave foi removida.
+
 ## Direção vigente — MVP de automação (2026-07-21)
 
 O recorte prioritário atual é
@@ -140,6 +158,47 @@ enquanto criar/rotacionar/importar/excluir exige administracao transversal e mut
 a conta ativa. A fachada de runtime aplica o mesmo escopo canonico e nunca devolve a chave.
 As FKs RESTRICT da migration `0284` impedem excluir credencial ainda referenciada por
 Automation ou pela analise de atendimentos, sem o Omnichannel consultar schemas consumidores.
+
+### Devolver para IA (2026-12-09)
+
+`POST /v1/omnichannel/conversations/{id}/resume-ai` (`Store.ResumeAI`): o operador devolve uma
+conversa assumida por humano (inclusive resposta pelo celular) para o agente. Tira o dono, fecha
+handoffs, vai para `ai_active` e, se a ultima mensagem e do cliente, enfileira a IA para ela.
+Exige agente ativo na instancia (senao 409) e recusa grupos/encerradas. Auditoria `AI_RESUMED`
+(migration 0336). Teste: `store_resume_ai_integration_test.go` (banco descartavel
+`omni_resume_test_*`, schema copiado do local). No front, o cabecalho mostra "Devolver para IA"
+quando `aiStatus === "human"` e esconde o "Assumir" nesse caso.
+
+### IA calada depois do vinculo do numero (corrigido 2026-12-09)
+
+- Conversa criada antes de existir o vinculo do numero ficava `unresolved` para sempre: o
+  `on conflict` do inbound nao atualizava o vinculo, e a trava final `aiOutboundAllowedTx`
+  descartava a resposta da IA (cancelava com `conversation_takeover`). Agora o inbound e o
+  `ResumeAI` adotam o vinculo vigente quando a conversa esta `unresolved`.
+- `UpsertAIDispatch` reaproveitava ate dispatch `cancelled` como "ja processado"; a mensagem
+  nunca mais era respondida. Dedup agora ignora `cancelled` (o estado `ai_active` continua
+  sendo checado antes).
+- Coberto por `store_resume_ai_integration_test.go` (falha sem cada correcao).
+- `TestTakeConversationE5` ja falhava: o schema minimo dele nao tem `messaging.ai_reply_drafts`.
+
+### PENDENTE — realtime por usuário (decidido em 2026-12-09)
+
+O canal atual é account-wide e só carrega um sinal opaco (`omnichannel.invalidate`); o front relê
+conversas em segundo plano. Está decidido migrar para eventos com conteúdo entregues **por usuário**,
+sem etapa intermediária. Plano, riscos e testes obrigatórios: `docs/omnichannel/REALTIME_POR_USUARIO.md`.
+Ao mexer neste módulo, lembrar o responsável de que a migração está pendente.
+
+### Reacoes — evento canonico (2026-12-09)
+
+- `channel.EventMessageReaction` + `channel.ReactionUpdate` sao o contrato: o adapter so traduz o
+  payload do provider (Evolution: `reactionMessage`); o dominio nao conhece o formato dele.
+- A fonte autoritativa e `messaging.messages.metadata_json.reactions` (`store_reactions.go`): um ator
+  tem uma reacao por mensagem, emoji vazio remove, evento mais antigo que o gravado e ignorado.
+  Eco do painel e do aparelho compartilham o ator `wa:self` (idempotente).
+- `POST .../reaction` responde 204, envia ao provider e grava no banco; ambos publicam
+  `message_changed`. Reacao nao cria mensagem nem conversa. Meta Cloud/WAHA: so falta o adapter
+  traduzir para `ReactionUpdate`.
+- Teste de banco: `OMNI_REACTION_TEST_DATABASE_URL` (roda em transacao revertida).
 
 ### Canais e CRM
 

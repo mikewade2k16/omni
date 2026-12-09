@@ -81,13 +81,14 @@ export function useOmnichannelInboxMessageActions(options: {
         }
       );
 
-      if (response.deletedIds.length > 0) {
-        const deletedSet = new Set(response.deletedIds);
+      const deletedIds = response?.deletedIds ?? [];
+      if (deletedIds.length > 0) {
+        const deletedSet = new Set(deletedIds);
         options.messages.value = options.messages.value.filter((entry) => !deletedSet.has(entry.id));
         options.scheduleStickyDateRefresh();
       }
 
-      if (response.conversation) {
+      if (response?.conversation) {
         options.upsertConversation(response.conversation);
       }
 
@@ -121,9 +122,10 @@ export function useOmnichannelInboxMessageActions(options: {
         }
       );
 
-      if (response.messages.length > 0) {
-        options.messages.value = options.mergeMessages(options.messages.value, response.messages);
-        for (const messageEntry of response.messages) {
+      const updatedMessages = response?.messages ?? [];
+      if (updatedMessages.length > 0) {
+        options.messages.value = options.mergeMessages(options.messages.value, updatedMessages);
+        for (const messageEntry of updatedMessages) {
           options.updateConversationPreviewFromMessage(messageEntry);
         }
         options.scheduleStickyDateRefresh();
@@ -172,19 +174,20 @@ export function useOmnichannelInboxMessageActions(options: {
         }
       );
 
-      if (response.messages.length > 0) {
+      const forwardedMessages = response?.messages ?? [];
+      if (forwardedMessages.length > 0) {
         const targetConversationExists = options.conversations.value.some(
           (entry) => entry.id === normalizedTargetConversationId
         );
 
         if (targetConversationExists) {
-          for (const messageEntry of response.messages) {
+          for (const messageEntry of forwardedMessages) {
             options.updateConversationPreviewFromMessage(messageEntry);
           }
         }
 
         if (normalizedTargetConversationId === options.activeConversationId.value) {
-          options.messages.value = options.mergeMessages(options.messages.value, response.messages);
+          options.messages.value = options.mergeMessages(options.messages.value, forwardedMessages);
           options.scheduleStickyDateRefresh();
         }
       }

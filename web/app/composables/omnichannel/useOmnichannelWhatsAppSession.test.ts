@@ -145,4 +145,47 @@ describe('non-admin WhatsApp session access', () => {
     expect(mocks.apiFetch).toHaveBeenNthCalledWith(2, '/tenant/whatsapp/instances/access')
     session.deactivate()
   })
+
+  it('reconnects the selected real instance without bootstrapping a different connection', async () => {
+    mocks.permissionKeys.push('omnichannel.instances.manage')
+    const selected = instance('real', { isDefault: true })
+    mocks.apiFetch.mockImplementation(async (path: string) => {
+      if (path === '/tenant/whatsapp/instances') return { instances: [selected] }
+      if (path === '/tenant/whatsapp/bootstrap') throw new Error('Must not create a new instance')
+      return { configured: true, provider: 'evolution', connectionState: { instance: { state: 'open' } } }
+    })
+    const session = useOmnichannelWhatsAppSession()
+    await session.activate()
+    mocks.apiFetch.mockClear()
+
+    await session.generateQrCode()
+
+    expect(mocks.apiFetch).toHaveBeenCalledWith('/tenant/whatsapp/connect', {
+      method: 'POST', body: { instanceId: selected.id, instanceName: selected.instanceName },
+    })
+    expect(mocks.apiFetch.mock.calls.some(([path]) => path === '/tenant/whatsapp/bootstrap')).toBe(false)
+    expect(session.errorMessage.value).toBe('')
+    session.deactivate()
+  })
+
+  it('creates a new Evolution connection explicitly and connects by the returned name', async () => {
+    mocks.permissionKeys.push('omnichannel.instances.manage')
+    mocks.apiFetch.mockImplementation(async (path: string) => {
+      if (path === '/tenant/whatsapp/instances') return { instances: [] }
+      if (path === '/tenant/whatsapp/bootstrap') return { success: true, instanceName: 'new-real' }
+      return { configured: true, provider: 'evolution', connectionState: { instance: { state: 'open' } } }
+    })
+    const session = useOmnichannelWhatsAppSession()
+    await session.activate()
+
+    await session.generateQrCode()
+
+    expect(mocks.apiFetch).toHaveBeenCalledWith('/tenant/whatsapp/bootstrap', {
+      method: 'POST', body: { provider: 'evolution', instanceName: expect.stringMatching(/^omni-/), displayName: undefined },
+    })
+    expect(mocks.apiFetch).toHaveBeenCalledWith('/tenant/whatsapp/connect', {
+      method: 'POST', body: { instanceId: undefined, instanceName: 'new-real' },
+    })
+    session.deactivate()
+  })
 })

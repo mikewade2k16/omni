@@ -32,6 +32,7 @@ func RegisterActionRoutes(mux *http.ServeMux, actions *ActionsService, middlewar
 	mux.Handle("PATCH /v1/omnichannel/conversations/{id}/status", wrap(handleSetStatus(actions)))
 	mux.Handle("PATCH /v1/omnichannel/conversations/{id}/assign", wrap(handleAssign(actions)))
 	mux.Handle("POST /v1/omnichannel/conversations/{id}/take", wrap(handleTake(actions)))
+	mux.Handle("POST /v1/omnichannel/conversations/{id}/resume-ai", wrap(handleResumeAI(actions)))
 	mux.Handle("POST /v1/omnichannel/conversations/{id}/handoff", wrap(handleRequestHandoff(actions)))
 	mux.Handle("POST /v1/omnichannel/conversations/{id}/release", wrap(handleRelease(actions)))
 
@@ -134,6 +135,21 @@ func handleTake(a *ActionsService) http.HandlerFunc {
 			return
 		}
 		view, err := a.TakeConversation(r.Context(), accountID, p, r.PathValue("id"), body.IdempotencyKey)
+		if err != nil {
+			writeActionError(w, r, err)
+			return
+		}
+		httpapi.WriteJSON(w, http.StatusOK, view)
+	}
+}
+
+func handleResumeAI(a *ActionsService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		accountID, p, ok := actionScope(w, r)
+		if !ok {
+			return
+		}
+		view, err := a.ResumeAI(r.Context(), accountID, p, r.PathValue("id"))
 		if err != nil {
 			writeActionError(w, r, err)
 			return

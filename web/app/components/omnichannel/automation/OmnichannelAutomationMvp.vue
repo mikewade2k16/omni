@@ -59,6 +59,7 @@ const {
   hasExistingInstances,
   canManageChannel,
   loadingInstances,
+  selectedInstance,
 } = useOmnichannelWhatsAppSession()
 
 const showWhatsAppHeader = computed(() => canManageChannel.value && !loadingInstances.value)
@@ -173,6 +174,7 @@ onBeforeUnmount(() => {
       :description="connectionAlertDescription"
       :color="connectionAlertColor"
       :connected="isConnected"
+      :provider="selectedInstance?.provider"
       :configured="hasExistingInstances"
       :can-connect="canManageChannel"
       :client-value="selectedClientId"

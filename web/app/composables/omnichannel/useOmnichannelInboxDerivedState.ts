@@ -1,4 +1,5 @@
 import { computed, type Ref } from "vue";
+import { isRealWhatsAppConnected } from "~/domain/omnichannel/connection-state";
 import type { InboxRenderItem, InboxSelectOption } from "~/components/omnichannel/inbox/types";
 import type {
   Contact,
@@ -208,10 +209,7 @@ export function useOmnichannelInboxDerivedState(options: {
     return Boolean(options.whatsappStatus.value?.configured || hasKnownWhatsAppInstances.value);
   });
 
-  const isWhatsAppConnected = computed(() => {
-    const state = whatsappConnectionState.value;
-    return state === "open" || state === "connected";
-  });
+  const isWhatsAppConnected = computed(() => isRealWhatsAppConnected(options.whatsappStatus.value));
 
   const whatsappBannerMessage = computed(() => {
     if (options.whatsappInstanceAccessState.value === "loading") {
