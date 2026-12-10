@@ -194,6 +194,8 @@ export interface Conversation {
     status: MessageStatus
     createdAt: string
   } | null
+  // Ultimo envio do proprio numero (painel ou aparelho); ordena as recentes do Encaminhar.
+  lastOwnOutboundAt?: string | null
 }
 
 export interface WhatsAppStatusResponse {

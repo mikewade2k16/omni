@@ -1,6 +1,6 @@
 // Tipos das configuracoes de alertas, e-mail e relatorio semanal (obs.settings).
 
-export type ObsSettingsKey = 'alerts' | 'email' | 'weeklyReport'
+export type ObsSettingsKey = 'alerts' | 'email' | 'weeklyReport' | 'vpsReports'
 
 export interface ObsRuleSetting {
   enabled: boolean
@@ -39,6 +39,17 @@ export interface ObsWeeklySettings {
   recipients: string[]
 }
 
+export interface ObsVPSReportSettings {
+  enabled: boolean
+  morning: string
+  evening: string
+  timezone: string
+  weeklyEnabled: boolean
+  weekday: number
+  weeklyTime: string
+  recipients: string[]
+}
+
 export interface ObsRuleCatalogItem {
   rule: string
   label: string
@@ -64,6 +75,7 @@ export interface ObsSettings {
   alerts: ObsAlertSettings
   email: ObsEmailSettings
   weeklyReport: ObsWeeklySettings
+  vpsReports: ObsVPSReportSettings
   rulesCatalog: ObsRuleCatalogItem[]
   channel: ObsSettingsChannel
   weeklyState: { lastSentAt: string | null; lastError: string }

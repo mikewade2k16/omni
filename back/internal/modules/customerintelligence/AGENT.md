@@ -220,3 +220,11 @@ Migration nova exige banco efêmero/cópia autorizada, aplicação repetida e te
 - `context_snapshot_legal_holds` protege um snapshot explicitamente. Um hold de observação também
   protege snapshots do mesmo subject/relationship; contexto empresarial sob hold protege todos
   os snapshots daquele cliente. Locks transacionais e trigger mantêm a barreira sob concorrência.
+
+## Saúde da IA (alerta `ai_down`, 2026-12-09)
+
+`runtime_ai_health.go` registra em `platform/aihealth` (fonte `intelligence_runtime`) uma
+consulta global em `intelligence.runtime_runs`: `error_code` `provider_unavailable`,
+`deadline_exceeded` ou `schema_violation` seguidos desde o último `succeeded`, na última hora.
+Falha de configuração, cancelamento e validação de negócio ficam de fora. Índice parcial
+`intelligence_runtime_runs_completed_idx` (migration 0339). Só contagem e horários.

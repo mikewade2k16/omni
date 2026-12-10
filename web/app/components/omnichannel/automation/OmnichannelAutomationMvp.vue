@@ -10,6 +10,7 @@ import { useOmnichannelWhatsAppSession } from '~/composables/omnichannel/useOmni
 import { useAuthStore } from '~/stores/auth'
 import { useCoreAccountStore } from '../../../../layers/core/stores/account'
 import { CONVERSATION_PRIVACY_PERMISSION } from '~/domain/omnichannel/privacy-api'
+import type { AutomationAttendance } from '~/domain/omnichannel/automation-api'
 
 type Tab = 'overview' | 'interventions' | 'hidden'
 
@@ -47,7 +48,12 @@ const {
   loadHiddenContacts,
   restoreHiddenContact,
   startPolling,
+  stopPolling,
 } = useOmnichannelAutomationMvp()
+
+// active=false quando a visao esta escondida atras do inbox/funil (mesma pagina): pausa o poll
+// e recarrega ao voltar.
+const props = withDefaults(defineProps<{ active?: boolean }>(), { active: true })
 
 const {
   activate: activateWhatsAppSession,
@@ -103,6 +109,11 @@ async function selectTab(tab: Tab): Promise<void> {
   if (tab === 'hidden' && canManagePrivacy.value) await loadHiddenContacts()
 }
 
+// Abre a conversa no inbox da mesma pagina (?conversation=), sem sair do modulo.
+function openConversationInInbox(item: AutomationAttendance): void {
+  void navigateTo({ path: '/omnichannel', query: { conversation: item.conversationId } })
+}
+
 async function handleClientSelect(clientId: string): Promise<void> {
   await selectClient(clientId)
   if (
@@ -145,9 +156,21 @@ async function toggleAutomation(): Promise<void> {
 
 onMounted(async () => {
   await load()
-  startPolling()
+  if (props.active) startPolling()
   await activateWhatsAppSession()
 })
+
+watch(
+  () => props.active,
+  async (active) => {
+    if (!active) {
+      stopPolling()
+      return
+    }
+    startPolling()
+    await load()
+  },
+)
 
 watch(
   () => accountStore.activeAccountId,
@@ -266,6 +289,8 @@ onBeforeUnmount(() => {
           :pausing-ids="pausingAttendanceIds"
           :replying-ids="replyingAttendanceIds"
           :closing-ids="closingAttendanceIds"
+          :active-account-id="accountStore.activeAccountId || ''"
+          @open-conversation="openConversationInInbox"
           @refresh="loadInterventions"
           @resume-ai="resumeInterventionWithAI"
           @pause-ai="pauseAttendanceAI"

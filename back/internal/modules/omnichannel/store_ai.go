@@ -31,14 +31,14 @@ func scanAgent(row rowScanner) (agentRow, error) {
 }
 
 const versionCols = `id::text, agent_id::text, version, status, provider, model,
-	temperature::float8, layers, output_schema, media_config, schema_version, debounce_ms, max_context_messages,
+	temperature::float8, layers, output_schema, media_config, funnel_config, schema_version, debounce_ms, max_context_messages,
 	max_ai_turns, min_confidence::float8, handoff_on_error, handoff_on_limit, workflow_contract_version,
 	response_credential_id::text, published_at, published_by, created_at`
 
 func scanVersion(row rowScanner) (versionRow, error) {
 	var v versionRow
 	err := row.Scan(&v.ID, &v.AgentID, &v.Version, &v.Status, &v.Provider, &v.Model,
-		&v.Temperature, &v.Layers, &v.OutputSchema, &v.MediaConfig, &v.SchemaVersion,
+		&v.Temperature, &v.Layers, &v.OutputSchema, &v.MediaConfig, &v.FunnelConfig, &v.SchemaVersion,
 		&v.DebounceMS, &v.MaxContextMessages, &v.MaxAITurns, &v.MinConfidence,
 		&v.HandoffOnError, &v.HandoffOnLimit, &v.WorkflowContract,
 		&v.ResponseCredentialID, &v.PublishedAt, &v.PublishedBy, &v.CreatedAt)
@@ -118,9 +118,10 @@ func (s *Store) CreateVersion(ctx context.Context, accountID, agentID string, in
 	query := `insert into messaging.ai_agent_versions
 		(account_id, agent_id, version, status, provider, model, temperature,
 		 layers, output_schema, media_config, schema_version, debounce_ms, max_context_messages, max_ai_turns,
-		 min_confidence, handoff_on_error, handoff_on_limit, workflow_contract_version,response_credential_id)
+		 min_confidence, handoff_on_error, handoff_on_limit, workflow_contract_version,response_credential_id,
+		 funnel_config)
 		select $1::uuid, a.id, coalesce(max(v.version), 0) + 1, 'draft', $3, $4, $5,
-		       $6::jsonb, $7::jsonb, $8::jsonb, $9, $10, $11, $12, $13, $14, $15, $16,$17::uuid
+		       $6::jsonb, $7::jsonb, $8::jsonb, $9, $10, $11, $12, $13, $14, $15, $16,$17::uuid, $18::jsonb
 		from messaging.ai_agents a
 		left join messaging.ai_agent_versions v on v.account_id = a.account_id and v.agent_id = a.id
 		where a.account_id = $1::uuid and a.id = $2::uuid
@@ -129,7 +130,16 @@ func (s *Store) CreateVersion(ctx context.Context, accountID, agentID string, in
 	return scanVersion(s.pool.QueryRow(ctx, query, accountID, agentID,
 		in.Provider, in.Model, in.Temperature, layers, schema, in.MediaConfig, in.SchemaVersion,
 		in.DebounceMS, in.MaxContextMessages, in.MaxAITurns, *in.MinConfidence,
-		boolValue(in.HandoffOnError, true), boolValue(in.HandoffOnLimit, true), in.WorkflowContract, in.ResponseCredentialID))
+		boolValue(in.HandoffOnError, true), boolValue(in.HandoffOnLimit, true), in.WorkflowContract, in.ResponseCredentialID,
+		funnelConfigOrEmpty(in.FunnelConfig)))
+}
+
+// funnelConfigOrEmpty garante jsonb valido para a coluna not null.
+func funnelConfigOrEmpty(raw json.RawMessage) json.RawMessage {
+	if len(raw) == 0 || string(raw) == "null" {
+		return json.RawMessage(`{}`)
+	}
+	return raw
 }
 
 // SavePublishedVersion salva a configuracao que passa a valer no atendimento. O lock do agente
@@ -200,14 +210,16 @@ func (s *Store) SavePublishedVersion(ctx context.Context, accountID, agentID str
 		saved, err = scanVersion(tx.QueryRow(ctx, `insert into messaging.ai_agent_versions
 			(account_id,agent_id,version,status,provider,model,temperature,layers,output_schema,
 			 media_config,schema_version,debounce_ms,max_context_messages,max_ai_turns,min_confidence,
-			 handoff_on_error,handoff_on_limit,workflow_contract_version,response_credential_id,published_at,published_by)
+			 handoff_on_error,handoff_on_limit,workflow_contract_version,response_credential_id,published_at,published_by,
+			 funnel_config)
 			select $1::uuid,$2::uuid,coalesce(max(version),0)+1,'published',$3,$4,$5,$6::jsonb,$7::jsonb,
-			       $8::jsonb,$9,$10,$11,$12,$13,$14,$15,$16,$17::uuid,now(),$18
+			       $8::jsonb,$9,$10,$11,$12,$13,$14,$15,$16,$17::uuid,now(),$18,$19::jsonb
 			from messaging.ai_agent_versions where account_id=$1::uuid and agent_id=$2::uuid
 			returning `+versionCols, accountID, agentID, in.Provider, in.Model, in.Temperature,
 			layers, schema, in.MediaConfig, in.SchemaVersion, in.DebounceMS, in.MaxContextMessages,
 			in.MaxAITurns, *in.MinConfidence, boolValue(in.HandoffOnError, true),
-			boolValue(in.HandoffOnLimit, true), in.WorkflowContract, in.ResponseCredentialID, publishedBy))
+			boolValue(in.HandoffOnLimit, true), in.WorkflowContract, in.ResponseCredentialID, publishedBy,
+			funnelConfigOrEmpty(in.FunnelConfig)))
 	}
 	if err != nil {
 		return versionRow{}, err
@@ -246,6 +258,7 @@ func versionMatchesInput(version versionRow, in AIVersionInput, schema, layers j
 		equalOptionalString(version.ResponseCredentialID, in.ResponseCredentialID) &&
 		version.Temperature == in.Temperature && jsonValuesEqual(version.Layers, layers) &&
 		jsonValuesEqual(version.OutputSchema, schema) && jsonValuesEqual(version.MediaConfig, in.MediaConfig) &&
+		jsonValuesEqual(funnelConfigOrEmpty(version.FunnelConfig), funnelConfigOrEmpty(in.FunnelConfig)) &&
 		version.SchemaVersion == in.SchemaVersion && version.DebounceMS == in.DebounceMS &&
 		version.MaxContextMessages == in.MaxContextMessages && version.MaxAITurns == in.MaxAITurns &&
 		version.MinConfidence == *in.MinConfidence && version.HandoffOnError == boolValue(in.HandoffOnError, true) &&

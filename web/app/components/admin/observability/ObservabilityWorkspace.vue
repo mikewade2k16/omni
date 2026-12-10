@@ -1,30 +1,70 @@
 <script setup lang="ts">
 import AdminPageHeader from '../../../../layers/core/components/admin/AdminPageHeader.vue'
 import AppSegmentedFilter from '~/components/ui/AppSegmentedFilter.vue'
-import ObservabilityAlertsTab from '~/components/admin/observability/ObservabilityAlertsTab.vue'
-import ObservabilityDbTab from '~/components/admin/observability/ObservabilityDbTab.vue'
-import ObservabilityDeploysTab from '~/components/admin/observability/ObservabilityDeploysTab.vue'
-import ObservabilityEndpointsTab from '~/components/admin/observability/ObservabilityEndpointsTab.vue'
-import ObservabilityErrorsTab from '~/components/admin/observability/ObservabilityErrorsTab.vue'
-import ObservabilityHealthTab from '~/components/admin/observability/ObservabilityHealthTab.vue'
-import ObservabilityIntegrationsTab from '~/components/admin/observability/ObservabilityIntegrationsTab.vue'
-import ObservabilityOverviewTab from '~/components/admin/observability/ObservabilityOverviewTab.vue'
-import ObservabilityPagesTab from '~/components/admin/observability/ObservabilityPagesTab.vue'
-import ObservabilityRunsTab from '~/components/admin/observability/ObservabilityRunsTab.vue'
-import ObservabilitySecurityTab from '~/components/admin/observability/ObservabilitySecurityTab.vue'
-import ObservabilitySystemTab from '~/components/admin/observability/ObservabilitySystemTab.vue'
-import ObservabilityTraceDrawer from '~/components/admin/observability/ObservabilityTraceDrawer.vue'
+import ObservabilitySummary from '~/components/admin/observability/ObservabilitySummary.vue'
 import { useAuthStore } from '~/stores/auth'
+const ObservabilityAlertsTab = defineAsyncComponent(
+  () => import('~/components/admin/observability/ObservabilityAlertsTab.vue'),
+)
+const ObservabilityDbTab = defineAsyncComponent(
+  () => import('~/components/admin/observability/ObservabilityDbTab.vue'),
+)
+const ObservabilityDeploysTab = defineAsyncComponent(
+  () => import('~/components/admin/observability/ObservabilityDeploysTab.vue'),
+)
+const ObservabilityEndpointsTab = defineAsyncComponent(
+  () => import('~/components/admin/observability/ObservabilityEndpointsTab.vue'),
+)
+const ObservabilityErrorsTab = defineAsyncComponent(
+  () => import('~/components/admin/observability/ObservabilityErrorsTab.vue'),
+)
+const ObservabilityHealthTab = defineAsyncComponent(
+  () => import('~/components/admin/observability/ObservabilityHealthTab.vue'),
+)
+const ObservabilityIntegrationsTab = defineAsyncComponent(
+  () => import('~/components/admin/observability/ObservabilityIntegrationsTab.vue'),
+)
+const ObservabilityOmnichannelTab = defineAsyncComponent(
+  () => import('~/components/admin/observability/ObservabilityOmnichannelTab.vue'),
+)
+const ObservabilityOverviewTab = defineAsyncComponent(
+  () => import('~/components/admin/observability/ObservabilityOverviewTab.vue'),
+)
+const ObservabilityPagesTab = defineAsyncComponent(
+  () => import('~/components/admin/observability/ObservabilityPagesTab.vue'),
+)
+const ObservabilityRunsTab = defineAsyncComponent(
+  () => import('~/components/admin/observability/ObservabilityRunsTab.vue'),
+)
+const ObservabilitySecurityTab = defineAsyncComponent(
+  () => import('~/components/admin/observability/ObservabilitySecurityTab.vue'),
+)
+const ObservabilitySystemTab = defineAsyncComponent(
+  () => import('~/components/admin/observability/ObservabilitySystemTab.vue'),
+)
+const ObservabilityTraceDrawer = defineAsyncComponent(
+  () => import('~/components/admin/observability/ObservabilityTraceDrawer.vue'),
+)
+const ObservabilitySettingsPanel = defineAsyncComponent(
+  () => import('~/components/admin/observability/ObservabilitySettingsPanel.vue'),
+)
 
 const auth = useAuthStore()
+const props = defineProps<{ mode?: 'summary' | 'diagnostics' | 'settings' }>()
+const mode = computed(() => props.mode ?? 'summary')
+const route = useRoute()
 const isPlatformAdmin = computed(() => auth.role === 'platform_admin')
 
 const TABS = [
+  { value: 'audience', label: 'Público online por projeto' },
+  { value: 'incidents', label: 'Incidentes em aberto' },
+  { value: 'sites', label: 'Sites e cardápios' },
   { value: 'health', label: 'Saúde' },
   { value: 'overview', label: 'Notas' },
   { value: 'endpoints', label: 'Endpoints' },
   { value: 'db', label: 'Banco' },
   { value: 'integrations', label: 'Integrações' },
+  { value: 'omnichannel', label: 'Omnichannel' },
   { value: 'pages', label: 'Paginas' },
   { value: 'errors', label: 'Erros' },
   { value: 'system', label: 'Sistema' },
@@ -39,7 +79,15 @@ const PERIODS = [
   { value: '30', label: '30 dias' },
 ]
 
-const tab = ref('health')
+const selected = ref('health')
+const tab = computed({
+  get: () =>
+    TABS.some((t) => t.value === route.query.tab) ? String(route.query.tab) : selected.value,
+  set: (value: string) => {
+    selected.value = value
+    void navigateTo({ path: '/manage/observabilidade-diagnostico', query: { tab: value } })
+  },
+})
 const period = ref('7')
 const days = computed(() => Number(period.value))
 const PERIOD_TABS = ['overview', 'endpoints', 'db', 'integrations', 'pages', 'errors']
@@ -52,7 +100,13 @@ const traceId = ref('')
     <AdminPageHeader
       eyebrow="Plataforma"
       title="Observabilidade"
-      description="Saúde da API, do banco e das paginas, com notas por modulo e historico das execucoes do runner."
+      :description="
+        mode === 'summary'
+          ? 'O que está funcionando, o que precisa de atenção e onde agir.'
+          : mode === 'settings'
+            ? 'Horários dos relatórios, destinatários e regras de aviso.'
+            : 'Detalhes para investigar incidentes e desempenho.'
+      "
     />
 
     <UAlert
@@ -65,41 +119,92 @@ const traceId = ref('')
     />
 
     <template v-else>
-      <div class="obs-toolbar obs-toolbar--head">
-        <AppSegmentedFilter v-model="tab" :options="TABS" aria-label="Aba de observabilidade" />
-        <AppSegmentedFilter
-          v-if="usesPeriod"
-          v-model="period"
-          :options="PERIODS"
-          aria-label="Periodo"
+      <nav class="obs-toolbar" aria-label="Áreas da observabilidade">
+        <UButton
+          to="/manage/observabilidade"
+          label="Resumo"
+          size="sm"
+          :variant="mode === 'summary' ? 'solid' : 'soft'"
         />
-      </div>
+        <UButton
+          to="/manage/observabilidade-diagnostico"
+          label="Diagnóstico técnico"
+          size="sm"
+          color="neutral"
+          :variant="mode === 'diagnostics' ? 'solid' : 'soft'"
+        />
+        <UButton
+          to="/manage/observabilidade-configuracoes"
+          label="Configurações"
+          size="sm"
+          color="neutral"
+          :variant="mode === 'settings' ? 'solid' : 'soft'"
+        />
+      </nav>
+      <ObservabilitySummary v-if="mode === 'summary'" />
+      <ObservabilitySettingsPanel v-else-if="mode === 'settings'" />
+      <template v-else>
+        <div class="obs-toolbar obs-toolbar--head">
+          <label class="obs-muted" for="obs-diagnostic-area">Investigar</label>
+          <select id="obs-diagnostic-area" v-model="tab" class="obs-diagnostic-select">
+            <option v-for="option in TABS" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+          <AppSegmentedFilter
+            v-if="usesPeriod"
+            v-model="period"
+            :options="PERIODS"
+            aria-label="Periodo"
+          />
+        </div>
 
-      <ObservabilityHealthTab v-if="tab === 'health'" @navigate="tab = $event" />
-      <ObservabilityOverviewTab v-else-if="tab === 'overview'" :days="days" />
-      <ObservabilityEndpointsTab v-else-if="tab === 'endpoints'" :days="days" />
-      <ObservabilityDbTab v-else-if="tab === 'db'" :days="days" @trace="traceId = $event" />
-      <ObservabilityIntegrationsTab v-else-if="tab === 'integrations'" :days="days" />
-      <ObservabilityPagesTab v-else-if="tab === 'pages'" :days="days" />
-      <ObservabilityErrorsTab v-else-if="tab === 'errors'" :days="days" @trace="traceId = $event" />
-      <ObservabilitySystemTab v-else-if="tab === 'system'" />
-      <ObservabilitySecurityTab v-else-if="tab === 'security'" />
-      <ObservabilityAlertsTab v-else-if="tab === 'alerts'" />
-      <ObservabilityDeploysTab v-else-if="tab === 'deploys'" />
-      <ObservabilityRunsTab v-else />
+        <ObservabilitySummary
+          v-if="tab === 'sites' || tab === 'incidents' || tab === 'audience'"
+          :sites-only="tab === 'sites'"
+          :issues-only="tab === 'incidents'"
+          :audience-only="tab === 'audience'"
+        />
+        <ObservabilityHealthTab v-else-if="tab === 'health'" @navigate="tab = $event" />
+        <ObservabilityOverviewTab v-else-if="tab === 'overview'" :days="days" />
+        <ObservabilityEndpointsTab v-else-if="tab === 'endpoints'" :days="days" />
+        <ObservabilityDbTab v-else-if="tab === 'db'" :days="days" @trace="traceId = $event" />
+        <ObservabilityIntegrationsTab v-else-if="tab === 'integrations'" :days="days" />
+        <ObservabilityPagesTab v-else-if="tab === 'pages'" :days="days" />
+        <ObservabilityErrorsTab
+          v-else-if="tab === 'errors'"
+          :days="days"
+          @trace="traceId = $event"
+        />
+        <ObservabilitySystemTab v-else-if="tab === 'system'" />
+        <ObservabilityOmnichannelTab v-else-if="tab === 'omnichannel'" />
+        <ObservabilitySecurityTab v-else-if="tab === 'security'" />
+        <ObservabilityAlertsTab v-else-if="tab === 'alerts'" />
+        <ObservabilityDeploysTab v-else-if="tab === 'deploys'" />
+        <ObservabilityRunsTab v-else />
 
-      <ObservabilityTraceDrawer
-        v-if="traceId"
-        :key="traceId"
-        :correlation-id="traceId"
-        @close="traceId = ''"
-      />
+        <ObservabilityTraceDrawer
+          v-if="traceId"
+          :key="traceId"
+          :correlation-id="traceId"
+          @close="traceId = ''"
+        />
+      </template>
     </template>
   </section>
 </template>
 
 <!-- Estilos compartilhados (prefixo obs-) usados por todas as abas filhas. -->
 <style>
+.obs-diagnostic-select {
+  background: rgb(var(--surface));
+  border: 1px solid rgb(var(--border));
+  border-radius: var(--radius-sm);
+  color: inherit;
+  padding: 0.45rem;
+  font: inherit;
+  font-size: 0.85rem;
+}
 .obs-workspace {
   flex: 1;
   min-height: 0;

@@ -865,10 +865,13 @@ erDiagram
   `access_level` é `view|reply|manage`, `revision` é otimista e revogação mantém a linha com ator e
   timestamp. `provider_config.assignedUserIds` permanece temporariamente apenas para compatibilidade.
 - `messaging.conversations`: estado autoritativo do atendimento, instância, fila e responsável.
+  `contact_avatar_checked_at` (0343) marca a última consulta da foto de perfil ao provedor.
   `ai_generation` é um lease monotônico: assumir, atribuir ou encerrar incrementa o valor sob lock;
   qualquer resultado de IA capturado numa geração anterior é descartado antes de merge,
   mensagem ou outbox.
-- `messaging.messages`: histórico único inbound/outbound. `origin` distingue
+- `messaging.messages`: histórico único inbound/outbound. O índice parcial
+  `messaging_messages_own_outbound_idx` (0344, só `OUTBOUND` com origin `human|provider_device`)
+  serve o `lastOwnOutboundAt` da conversa e as recentes do Encaminhar. `origin` distingue
   `contact|human|ai|provider_device|system`; reply usa FK local
   `reply_to_message_id` e apenas cai em `reply_to_external_message_id` enquanto a original ainda
   não foi reconciliada. ACKs usam `PENDING|SENT|DELIVERED|READ|FAILED|DELETED`, com
@@ -1359,3 +1362,10 @@ o acervo é público global e curado só por platform_admin.
 `updated_at TIMESTAMPTZ`. Índice `(account_id, updated_at DESC)`; todas as operações filtram
 pela conta autenticada/validada. `updated_at` também é o token de concorrência de edição.
 Não há importação automática dos documentos históricos do PHP.
+
+### Presenca publica (migration 0335)
+
+`obs.public_sources`: id, label, domain, token_hash unico, enabled.
+`obs.public_presence`: PK (source_id, session_id), FK para public_sources e last_seen indexado.
+Fonte autenticada pelo token do servidor; leitura global exclusiva platform_admin.
+Apenas identificadores anonimos, sem IP/URL/nome. Instalacao local pendente.

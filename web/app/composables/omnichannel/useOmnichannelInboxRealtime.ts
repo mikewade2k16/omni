@@ -4,6 +4,8 @@ import {
   useOmnichannelScopeInvalidation,
   type ParsedRealtimeInvalidation,
 } from '~/composables/omnichannel/useOmnichannelScopeInvalidation'
+import { createRealtimePayloadApplier } from '~/composables/omnichannel/useOmnichannelRealtimePayload'
+import type { Conversation, Message } from '~/types'
 import { useAuthStore } from '~/stores/auth'
 import { useCoreAccountStore } from '../../../layers/core/stores/account'
 import {
@@ -21,6 +23,8 @@ export type RealtimeConnectionState =
 interface AuthorizedBootstrapOptions {
   invalidateInFlight?: boolean
   clearAll?: boolean
+  // soft: conferencia periodica, sem derrubar o estado de acesso nem piscar a tela.
+  soft?: boolean
 }
 
 interface RealtimeCoordinatorDependencies {
@@ -63,12 +67,17 @@ export function createOmnichannelRealtimeCoordinator(
   }
 }
 
-// O WS por account entrega somente `omnichannel.invalidate`. A resposta autoritativa
-// sempre volta do REST; nenhum payload de conversa ou mensagem e aplicado localmente.
+// O WS entrega a mensagem/conversa ja projetada para ESTE usuario (omnichannel.message e
+// omnichannel.conversation), aplicada sem reler a lista. `omnichannel.invalidate` fica para
+// mudanca de escopo/historico e para resync quando o servidor descartou algo.
 export function useOmnichannelInboxRealtime(options: {
   token: Ref<string | null>
   loadWhatsAppStatus: () => Promise<void>
   bootstrapAuthorizedState: (options?: AuthorizedBootstrapOptions) => Promise<void>
+  realtimePayloadHandlers?: {
+    upsertConversation: (conversation: Conversation) => void
+    applyMessage: (message: Message) => void
+  }
 }) {
   const auth = useAuthStore()
   const accountStore = useCoreAccountStore()
@@ -118,6 +127,7 @@ export function useOmnichannelInboxRealtime(options: {
     const request = options.bootstrapAuthorizedState({
       invalidateInFlight: refreshOptions.invalidateInFlight,
       clearAll: refreshOptions.clearAll,
+      soft: refreshOptions.soft,
     })
     authorizedRefreshInFlight = request
     try {
@@ -127,6 +137,14 @@ export function useOmnichannelInboxRealtime(options: {
       if (authorizedRefreshInFlight === request) authorizedRefreshInFlight = null
     }
   }
+
+  const payloadApplier = options.realtimePayloadHandlers
+    ? createRealtimePayloadApplier({
+        currentAccountId,
+        upsertConversation: options.realtimePayloadHandlers.upsertConversation,
+        applyMessage: options.realtimePayloadHandlers.applyMessage,
+      })
+    : null
 
   const coordinator = createOmnichannelRealtimeCoordinator({
     currentAccountId,
@@ -200,7 +218,7 @@ export function useOmnichannelInboxRealtime(options: {
 
     staleFallbackPollingInFlight = true
     try {
-      await refreshAuthorizedState({ force: true })
+      await refreshAuthorizedState({ force: true, soft: true })
     } finally {
       staleFallbackPollingInFlight = false
       scheduleStaleFallbackPoll()
@@ -239,7 +257,7 @@ export function useOmnichannelInboxRealtime(options: {
       scheduleConnectedHeartbeat()
       return
     }
-    await refreshAuthorizedState({ force: true })
+    await refreshAuthorizedState({ force: true, soft: true })
     scheduleConnectedHeartbeat()
   }
 
@@ -256,7 +274,7 @@ export function useOmnichannelInboxRealtime(options: {
   function handleVisibilityChange(): void {
     if (!import.meta.client || document.visibilityState !== 'visible') return
     if (Date.now() - lastAuthorizedRefreshAt < PAGE_VISIBILITY_STALE_THRESHOLD_MS) return
-    void refreshAuthorizedState({ force: true })
+    void refreshAuthorizedState({ force: true, soft: true })
   }
 
   function removeVisibilityChangeListener(): void {
@@ -313,6 +331,7 @@ export function useOmnichannelInboxRealtime(options: {
     ],
     onOpen: handleSocketOpen,
     onMessage: (envelope) => {
+      if (payloadApplier?.handle(envelope)) return
       coordinator.handleEnvelope(envelope)
     },
     logClose: handleSocketClosed,

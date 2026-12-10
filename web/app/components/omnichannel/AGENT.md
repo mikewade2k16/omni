@@ -2,12 +2,38 @@
 
 Front do modulo **omnichannel** (inbox de atendimento WhatsApp). Rota `/omnichannel`.
 
-### PENDENTE — realtime por usuário (decidido em 2026-12-09)
+### Realtime por usuário (implementado em 2026-12-09)
 
-O canal atual é account-wide e só carrega um sinal opaco (`omnichannel.invalidate`); o front relê
-conversas em segundo plano. Está decidido migrar para eventos com conteúdo entregues **por usuário**,
-sem etapa intermediária. Plano, riscos e testes obrigatórios: `docs/omnichannel/REALTIME_POR_USUARIO.md`.
-Ao mexer neste módulo, lembrar o responsável de que a migração está pendente.
+O socket entrega `omnichannel.message`/`omnichannel.conversation` com os DTOs do REST, já filtrados
+por usuário. `useOmnichannelRealtimePayload.ts` aplica (upsert por id, troca a mensagem otimista pela
+real) e `useOmnichannelInboxRealtime.ts` chama `payloadApplier.handle` **antes** de cair na
+invalidação; um teste-guarda impede inverter essa ordem. `omnichannel.invalidate` continua para
+acesso alterado, histórico resetado e resync (refresh suave). Conferências periódicas (batimento,
+volta para a aba, fallback) passam `soft: true`. Desenho completo: `docs/omnichannel/REALTIME_POR_USUARIO.md`.
+
+### Envio de anexos como no WhatsApp (2026-12-10)
+
+Anexo sobe por XHR (`app/utils/api-upload.ts`, mesmos headers/401/observabilidade do
+`apiRequest`) para ter progresso real. `useOutboundUploads.ts` guarda, por id otimista, a fase
+(`uploading` com %, `processing`, `failed`); `InboxOutboundSendState.vue` desenha o anel com
+porcentagem e MB (clique cancela e tira a mensagem), "Processando no servidor" e, na falha, o
+motivo + "Tentar novamente" (reenvia o mesmo arquivo) / "Descartar". Falha no provedor
+(mensagem já no servidor) chama `POST .../messages/{mid}/resend`. Bolha de foto/vídeo tem a
+largura da mídia; foto, vídeo, áudio e arquivo têm atalho de encaminhar ao lado. Testes:
+`useOmnichannelInboxOutboundUpload.test.ts`.
+
+Aparência das bolhas no formato do WhatsApp, com as cores do painel: sem contorno, raio 8px;
+mensagem própria sem nome/avatar (o nome só aparece em grupo no que chega, ou quando OUTRO
+atendente enviou com o rótulo de atendente ligado — `currentUserId` desce até a linha).
+Arquivo usa `InboxDocumentCard.vue` (folha colorida com PDF/W/tabela, nome em uma linha,
+"PDF • 398 B" de `domain/omnichannel/file-card.ts`, botão de baixar; clicar abre) e a legenda
+fica abaixo com a hora na mesma linha. O encaminhar de mídia/arquivo fica sempre visível,
+colado na bolha; reagir e o menu (`aria-label` "Reagir" / "Mais ações da mensagem") no hover.
+
+Encaminhar busca os destinos no servidor (`useForwardTargets.ts`), sem depender da aba/busca da
+barra lateral: recentes por `sort=ownOutbound` (último envio próprio), lista geral com 100 e
+busca do servidor com atraso de 250 ms. `forward-targets.ts` monta as seções: recentes só com
+`lastOwnOutboundAt`; grupos e contatos por última atividade.
 
 ## Regras de comportamento do inbox (2026-12-09) — cobertas por testes
 
@@ -131,7 +157,12 @@ descrever apenas a condicao real do ambiente (por exemplo piloto Evolution/mock)
 
 **Preservar a subpasta `inbox/`**: os imports do legado dependem dela.
 
-### MVP de automação — `/omnichannel/automacao`
+### MVP de automação — `/omnichannel?view=automacao`
+
+Desde 2026-12-10 é a terceira visão da mesma página (`pages/omnichannel/index.vue`), montada na
+primeira visita e mantida com `v-show`, como o funil. A prop `active` pausa o poll
+(`stopPolling` em `useOmnichannelAutomationMvp.ts`) quando escondida. `/omnichannel/automacao`
+virou redirect. A aba só aparece para quem tem `omnichannel.settings.manage`.
 
 `automation/` é código novo da casa e não faz parte do port verbatim. A rota é administrativa,
 usa `workspaceId: 'omnichannel'` e o link no inbox só aparece para `platform_admin` ou
@@ -252,6 +283,39 @@ rascunho da IA e só chama `decide` para aprovar/ignorar; não há envio Graph p
 Cloud usa a configuração por número existente e segue a mesma regra: template/janela são decididos
 no Go, não pelo n8n ou pela UI.
 
+### API oficial da Meta por número (2026-12-10)
+
+- `config/ConfigNumberCard.vue`: número na Meta mostra `ConfigNumberCloud.vue` no lugar do QR; número
+  Evolution mantém o QR e ganha a seção recolhida "API oficial da Meta" para preparar a troca.
+- `ConfigNumberCloud.vue`: badge de estado, formulário (`ConfigNumberCloudForm.vue`, segredos
+  write-only), passos Webhook (copiar URL, ligar automático) · Testar conexão · Registrar com PIN ·
+  Modelos, e o botão único de troca ("Usar a API oficial neste número" / "Voltar para o WhatsApp
+  por QR") com confirmação. A troca manda `expectedProvider`; 409 recarrega.
+- Inbox: `inbox/InboxCloudWindowBar.vue` (só quando o canal tem janela de 24 h) mostra quanto falta
+  para fechar; fechada, esconde o composer e oferece "Enviar modelo" (variáveis + prévia).
+  `InboxChatMessageRow.vue` mostra o motivo da falha em português (`failureReason`).
+- Domínio: `domain/omnichannel/cloud.ts` (regras puras, testadas em `cloud.test.ts`) e
+  `cloud-api.ts` (I/O). O header troca "Conectar" por "Revisar" quando o número é da Meta.
+- Atalhos de 1 clique: botão "Configurar" direto no header (sem menu "…") e chips de status
+  (Todas · Abertos · Pendentes · Encerrados) na lista de conversas, ligados ao mesmo filtro.
+
+### Revisão visual com prints (2026-12-10)
+
+- A aba principal chama "Inbox". Sem conversa aberta, o chat mostra o estado vazio
+  ("Nenhuma conversa aberta") e o composer fica oculto.
+- A lista usa `domain/omnichannel/inbox-list.ts` (testado):
+  - `formatListTime` exibe hora para hoje, "Ontem", dia da semana ou dd/mm/yy;
+  - contato que só tem o número ganha um ícone no avatar;
+  - o nome do canal só aparece fora do WhatsApp, e o da instância só quando há mais de uma.
+- `useOmnichannelInboxHistory.ts`: depois do primeiro 409 `provider_action_unavailable`, para de
+  chamar o sync de histórico. Sobra um 409 por abertura de conversa (Evolution), e isso é esperado.
+- Automação: os cards têm "Abrir conversa", que leva a `/omnichannel?conversation=<id>`. O inbox
+  só abre a conversa se ela estiver na lista autorizada. O link do WhatsApp virou um ícone.
+  `activityLabel`/`whatsappURL` ficam em `domain/omnichannel/automation-format.ts`, sem cópias.
+- Funil: a busca usa `AppSearchInput`, e as ferramentas seguem a geometria do cabeçalho do inbox.
+- Config Meta: a validação aparece só depois de clicar em salvar (`role="alert"`), e o campo de
+  provider se chama "Como conectar".
+
 ### E6 — tools, conhecimento, evidências e aprovações
 
 `config/ConfigAiToolsKnowledge.vue` usa `useOmnichannelToolsKnowledge` e o client tipado de
@@ -311,3 +375,31 @@ traduz, sem tocar nos arquivos portados:
 - **Os 5 adaptadores de costura.**
 
 Ver `docs/LEGADO.md`.
+
+## Funil de leads (2026-12-10) — UX no padrão Kommo/Umbler
+
+- Navegação: `OmnichannelModuleTabs.vue` (Conversas · Funil · Automação) fica no
+  `OmnichannelWorkspaceHeader` e no topo do board. Ir e voltar entre o chat e o funil é um clique.
+- Inbox e funil são visões da MESMA página: `/omnichannel` e `/omnichannel?view=funil`
+  (`pages/omnichannel/index.vue`). O inbox fica montado com `v-show` (conversa aberta, rascunho e
+  scroll preservados); o board monta na primeira visita e depois só é escondido. A prop `active`
+  pausa o poll do board e o Esc do inbox quando a visão está escondida; ao voltar, o board recarrega
+  em silêncio. `/omnichannel/funil` virou redirect para `?view=funil` (links antigos).
+- Board (`funnel/OmniFunnelBoard.vue`):
+  - na barra: seletor de funil no título, quadro/lista, filtro de status, busca e "Configurar funil";
+  - colunas com linha na cor da etapa e cards compactos (`OmniFunnelLeadTile.vue`);
+  - ao arrastar um lead aberto, sobe a faixa de encerramento (`OmniFunnelDropBar.vue`);
+  - a lista fica em `OmniFunnelList.vue` e as métricas em "…" → Ver métricas.
+  - Mover manda `revision`; 409 recarrega.
+- Card do lead (`OmniLeadCardModal.vue`, modal central): painel com a etapa (dropdown e barra de
+  progresso) e dados editáveis na linha; feed (`OmniLeadFeed.vue`) com mensagens + histórico +
+  "Nota". O mesmo modal abre do board e do chip do chat (`inbox/InboxLeadStageChip.vue`).
+- Editor do funil (`OmniFunnelSetupModal.vue` + `OmniFunnelSetupStage.vue`):
+  - modelos prontos; etapas ativas arrastáveis com cor; encerramentos (ganho/perdidos);
+  - cada etapa expande para as instruções da IA.
+  - No board salva direto (nova versão do agente, `useFunnelSetup.ts`). No treinamento
+    (`ConfigAiAgentVersions.vue`) "Aplicar" só põe no formulário: salvar continua manual.
+- Simulador: estado do funil editável e proposta da IA; não envia mensagem.
+- Domínio: `domain/omnichannel/funnel.ts` (regras/cores), `funnel-api.ts` (I/O),
+  `funnel-templates.ts` (modelos e versão para salvar). Testes em `funnel.test.ts`.
+- `?conversation=<id>` no inbox abre a conversa vinda do funil.

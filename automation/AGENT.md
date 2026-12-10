@@ -2,6 +2,18 @@
 
 ## Escopo
 
+Correção local (2026-12-09): a imagem WAHA do Compose de desenvolvimento passa para
+`gows-2026.11.1`. A versão `2026.7.1` respondia HTTP 200 na API, mas a sessão falhava
+antes do QR com `err-client-outdated` ao negociar com WhatsApp. Saúde HTTP não valida
+pareamento. Volumes de sessões/mídias são preservados; Compose de produção não foi alterado.
+
+Validação local (2026-12-07): a credencial OpenAI exclusiva do workflow WhatsApp foi
+alinhada à chave do Crow Assistant, sem alterar credenciais dos outros workflows.
+O modelo principal agora vem de `runtime-config.models[role=chat]`, persistido em
+`automation.automation_models`; na conta Crow foi selecionado o modelo do Assistant
+disponível na API. A cópia cifrada da chave no n8n continua sendo infraestrutura
+legada: uma rotação no cofre exige reconciliar essa credencial explicitamente.
+
 Restauração local Mac (2026-11-01): oito workflows obtidos do runtime VPS com
 IDs preservados; cópias Git normalizadas sem dados de execução. Credenciais
 OpenAI/Redis/WAHA importadas com autorização explícita e endpoints Redis/WAHA

@@ -64,6 +64,8 @@ func purgeHealthData(ctx context.Context, pool *pgxpool.Pool, cutoff time.Time) 
 		{`delete from obs.system_samples where id in (select id from obs.system_samples where occurred_at < $1 limit 5000)`, cutoff},
 		{`delete from obs.container_samples where id in (select id from obs.container_samples where occurred_at < $1 limit 5000)`, cutoff},
 		{`delete from obs.presence where last_seen < $1`, time.Now().UTC().Add(-24 * time.Hour)},
+		{`delete from obs.user_traffic_hourly where bucket < $1`, time.Now().UTC().AddDate(0, 0, -180)},
+		{`delete from obs.public_presence where last_seen < $1`, time.Now().UTC().Add(-24 * time.Hour)},
 	}
 	var total int64
 	for _, item := range statements {

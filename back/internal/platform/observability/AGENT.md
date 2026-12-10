@@ -79,3 +79,11 @@ eventos do front, gravados de forma assíncrona no schema `obs` (migration
   anterior (0 na primeira amostra ou se o processo reiniciou). A regra `panic_detected`
   fica em `modules/observability`. Pacote separado porque httpapi/jobs/background nao
   devem importar `platform/observability` (risco de ciclo).
+
+## Tráfego exato por usuário (2026-12-09)
+
+`user_traffic.go`: `aggregateRequest` também soma em `recorder.users` (hora × usuário × conta ×
+módulo, só requisições autenticadas, limite de 50 mil chaves). `flush` grava em
+`obs.user_traffic_hourly` (0338) por upsert, fora da transação dos dados brutos: falha ali só
+loga. A amostragem de `http_requests` não afeta esta contagem. Retenção de 180 dias em
+`purgeHealthData`.

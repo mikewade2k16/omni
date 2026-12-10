@@ -47,6 +47,8 @@ type Service struct {
 	presence       *PresenceStore
 	tickets        realtimeTicketStore
 	upgrader       websocket.Upgrader
+	// omni: entrega por usuario do omnichannel. nil = modo legado (so invalidacao opaca).
+	omni *omniFanout
 }
 
 func NewService(authenticator TokenAuthenticator, storeFinder StoreFinder, tenantLister TenantLister, allowedOrigins []string, hub *Hub, pool ...*pgxpool.Pool) *Service {

@@ -6,12 +6,15 @@ import type { OmnichannelScopeInvalidationEvent } from "~/composables/omnichanne
 
 export function canUseSoftRefresh(input: {
   event?: Pick<OmnichannelScopeInvalidationEvent, "reason"> | null;
+  // soft: verificacao periodica (batimento, volta para a aba, fallback sem socket). Nunca
+  // muda escopo; so confere se algo chegou sem aviso.
+  soft?: boolean;
   clearAll?: boolean;
   invalidateInFlight?: boolean;
   accessState: string;
 }): boolean {
   return (
-    input.event?.reason === "message_changed" &&
+    (input.event?.reason === "message_changed" || (input.soft === true && !input.event)) &&
     !input.clearAll &&
     !input.invalidateInFlight &&
     input.accessState === "resolved-nonempty"

@@ -218,6 +218,13 @@ export function useOmnichannelAutomationMvp() {
     pollTimer = setInterval(() => void loadInterventions(), 5_000)
   }
 
+  // A automacao vive escondida na mesma pagina do inbox (?view=automacao): fora de vista o
+  // poll para, para nao gastar requisicao a cada 5 s em segundo plano.
+  function stopPolling(): void {
+    if (pollTimer) clearInterval(pollTimer)
+    pollTimer = null
+  }
+
   onBeforeUnmount(() => {
     if (pollTimer) clearInterval(pollTimer)
   })
@@ -253,6 +260,7 @@ export function useOmnichannelAutomationMvp() {
     replyAttendanceWithAI,
     closeAttendanceConversation,
     startPolling,
+    stopPolling,
   }
 }
 

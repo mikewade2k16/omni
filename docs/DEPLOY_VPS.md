@@ -144,10 +144,10 @@ projeto que ja estavam rodando; `-KeepLocalStackRunning` desliga essa protecao.
 
 Diferenca entre os dois: ONDE a imagem e' buildada.
 
-| | builda onde | precisa git push + CI? | backup | rollback |
-|---|---|---|---|---|
-| `deploy:fast:prod` | sua maquina | nao | sim | sim |
-| `deploy:prod` | no CI | sim (push -> espera verde -> deploy) | sim | sim |
+|                    | builda onde | precisa git push + CI?               | backup | rollback |
+| ------------------ | ----------- | ------------------------------------ | ------ | -------- |
+| `deploy:fast:prod` | sua maquina | nao                                  | sim    | sim      |
+| `deploy:prod`      | no CI       | sim (push -> espera verde -> deploy) | sim    | sim      |
 
 Atalhos uteis:
 
@@ -283,6 +283,7 @@ powershell.exe -ExecutionPolicy Bypass -File scripts/deploy/deploy-pull.ps1 -Env
 ```
 
 Como achar a `<tag-anterior>`:
+
 - **No fim de cada deploy** o script imprime `imagem <tag> no ar` — anote a tag de antes.
 - **Tag atual em prod:** `ssh -i ~/.ssh/gh_actions_omnichannel_vps deploy@85.31.62.33 "grep IMAGE_TAG /home/deploy/lista-atendimento/.env.production"`
 - **Imagens ja baixadas na VPS:** `ssh ... "docker images ghcr.io/mikewade2k16/omni-api"`
@@ -390,7 +391,8 @@ qualquer variável crítica estiver ausente. Não contorne essa trava para publi
 
 **Rollback de emergencia** (voltar a conectar como superuser, sem trocar imagem): setar
 `APP_DB_ROLE=listaatendimento` e `APP_DB_ROLE_PASSWORD=$POSTGRES_PASSWORD` no `.env.production`
-+ `up -d api web`.
+
+- `up -d api web`.
 
 **Prevencao (ac-04b) — CODIGO IMPLEMENTADO 2026-07-13, pendente de validacao+commit:** o `migrate up`
 passa a **auto-provisionar a role** a partir de `DATABASE_APP_URL` (o `migrate` ja roda como superuser
@@ -450,7 +452,6 @@ VPS `85.31.62.33` (host `srv1507028`, Ubuntu 24.04 LTS, user de deploy `deploy`,
 Caddy central), `crowvisuals` (site) e `tavola` (cardapios). O antigo `omnichannel-mvp` e o
 `omni-staging` foram removidos; backups fisicos dos bancos antigos em
 `/home/deploy/backups/legacy/` e volumes antigos mantidos ate confirmacao.
-
 
 - `COMPOSE_PROJECT_NAME=omni` separa containers/rede/volumes; banco, volume de uploads e segredos
   (JWT, SMTP) sao proprios — **nao compartilhar** com a outra stack.
@@ -536,7 +537,7 @@ estado atual esta montado):
 
 1. `TOOLS_PUBLIC_BASE_URL=https://crowvisuals.com.br` no `.env.production` da stack lista + recriar a
    api (`docker compose --env-file .env.production -f docker-compose.prod.yml up -d --no-build
-   --force-recreate api`). Isso muda **so o TEXTO** exibido em links NOVOS; quem resolve o redirect e'
+--force-recreate api`). Isso muda **so o TEXTO** exibido em links NOVOS; quem resolve o redirect e'
    o host que o Caddy rotear. (Links ja criados guardam o texto antigo, mas resolvem igual pelos dois
    dominios — ver abaixo.)
 2. A raiz `crowvisuals.com.br` ja e' servida por este Caddy central (o site da agencia roda no
@@ -597,6 +598,7 @@ docker restart omnichannel-mvp-caddy-1
 > pra so remontar o bind e reler o arquivo.
 
 **Armadilhas do Caddy (ja custaram tempo):**
+
 - **`/v2/*` separado e' obrigatorio.** A accounts API (`/v2/me/accounts`, `/v2/me/context`) move o
   switcher de contas. Sem o bloco `/v2/*`, a conta ativa nao resolve pra agencia e somem do menu
   os itens `agencyOnly` (Clientes Web, Usuarios Admin, Organizations) — mesmo com dado certo no
@@ -726,6 +728,14 @@ Ainda manual (pendente): volume `api_uploads` e arquivo `.env.production`.
 ---
 
 ## Monitoração
+
+Supervisor de containers e HTTPS (2026-12-03, implementacao local, ainda nao instalado):
+ver [runbook](../scripts/monitoring/README.md). Monitora todos os containers e hosts
+publicados no Caddy, recupera apenas o servico autorizado e respeita manutencao/eventos
+de parada manual. Nao reinicia VPS/daemon nem remove dados. Ativacao exige aprovacao.
+Inclui historico SQLite e relatorios manha/noite/semanal; o snippet `access_metrics`
+do Caddy e a origem dos contadores HTTP por dominio, sem IP/URI/headers e sem as sondas.
+Sem instalar o snippet e configurar a leitura, acessos ficam indisponiveis/parciais.
 
 Monitoração mínima de produção (AC-16), em 3 camadas complementares:
 
@@ -891,7 +901,6 @@ mas buildam o Nuxt **na VPS** (lento, risco de OOM) — use so em ultimo caso:
 - `scripts/deploy/deploy-ship.ps1` — build local + `docker save | ssh 'docker load'` (sem registry).
 
 O caminho normal e' sempre GHCR (`deploy:fast:prod` / `deploy:prod`).
-
 
 ### Transferência interrompida de imagens
 

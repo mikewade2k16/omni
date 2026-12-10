@@ -3,10 +3,8 @@ package omnichannel
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/mikewade2k16/lista-da-vez/back/internal/modules/omnichannel/channel"
 )
 
@@ -78,36 +76,4 @@ func (s *Store) UpsertWhatsAppTemplates(ctx context.Context, accountID, instance
 		}
 	}
 	return tx.Commit(ctx)
-}
-
-func (s *Store) SetMetaCloudConfig(ctx context.Context, accountID, instanceID string, config map[string]string, ciphertext string) error {
-	raw, err := json.Marshal(config)
-	if err != nil {
-		return err
-	}
-	_, err = s.pool.Exec(ctx, `update messaging.whatsapp_instances set provider='meta_whatsapp_cloud',
-		provider_config = provider_config || $3::jsonb, credentials_ciphertext = nullif($4,''), updated_at=now()
-		where account_id=$1::uuid and id=$2::uuid`, accountID, instanceID, raw, ciphertext)
-	return err
-}
-
-func (s *Store) GetMetaCloudConfigSafe(ctx context.Context, accountID, instanceID string) (MetaCloudConfigView, error) {
-	var out MetaCloudConfigView
-	var raw []byte
-	var ciphertext *string
-	err := s.pool.QueryRow(ctx, `select id::text,provider,provider_config,credentials_ciphertext,updated_at
-		from messaging.whatsapp_instances where account_id=$1::uuid and id=$2::uuid and provider='meta_whatsapp_cloud'`, accountID, instanceID).
-		Scan(&out.InstanceID, &out.Provider, &raw, &ciphertext, &out.UpdatedAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return MetaCloudConfigView{}, ErrNotFound
-	}
-	if err != nil {
-		return MetaCloudConfigView{}, err
-	}
-	values := decodeStringMap(raw)
-	out.WABAID, out.PhoneNumberID = values["wabaId"], values["phoneNumberId"]
-	out.BusinessPortfolioID, out.AppID = values["businessPortfolioId"], values["appId"]
-	out.GraphVersion, out.WebhookMode = values["graphVersion"], values["webhookMode"]
-	out.CredentialsSet = ciphertext != nil && strings.TrimSpace(*ciphertext) != ""
-	return out, nil
 }

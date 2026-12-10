@@ -9,14 +9,19 @@ import type {
   OutboundAttachment,
   SendMessageOptions
 } from "~/composables/omnichannel/useOmnichannelInboxShared";
+import type { ApiUploadOptions } from "~/utils/api-upload";
+import {
+  clearOutboundUpload,
+  registerServerResendHandler,
+  setOutboundUpload
+} from "~/composables/omnichannel/useOutboundUploads";
 import {
   asRecord,
   extractMentionsFromText,
   formatSendError,
   normalizeContactPhone,
   normalizeMentionJid,
-  normalizePhoneDigits,
-  readFileAsDataUrl
+  normalizePhoneDigits
 } from "~/composables/omnichannel/useOmnichannelInboxShared";
 
 interface InboxSessionUser {
@@ -42,6 +47,8 @@ export function useOmnichannelInboxOutboundPipeline(options: {
   sendError: Ref<string>;
   messages: Ref<Message[]>;
   apiFetch: <T = unknown>(path: string, init?: Record<string, unknown>) => Promise<T>;
+  // Upload com progresso (XHR). Ausente => envia pelo apiFetch, sem porcentagem.
+  apiUpload?: <T = unknown>(path: string, init: ApiUploadOptions) => Promise<T>;
   buildReplyMetadata: (messageEntry: Message) => Record<string, unknown>;
   buildOutboundLinkPreviewMetadata: (value: string, enabled: boolean) => Record<string, unknown> | null;
   findGroupParticipantForMention: (jid: string) => GroupParticipant | null | undefined;
@@ -150,11 +157,11 @@ export function useOmnichannelInboxOutboundPipeline(options: {
     attachment: OutboundAttachment;
     metadataJson: Record<string, unknown>;
   }) {
-    const mediaUrl = await readFileAsDataUrl(params.attachment.file);
+    // O arquivo vai como parte `file` do multipart (buildSendRequestBody): sem base64,
+    // sem inflar 33% e sem o servidor segurar o corpo inteiro em memoria.
     const payload: Record<string, unknown> = {
       type: params.type,
       content: params.text || undefined,
-      mediaUrl,
       mediaMimeType: params.attachment.file.type || undefined,
       mediaFileName: params.attachment.file.name,
       mediaFileSizeBytes: params.attachment.file.size
@@ -171,6 +178,17 @@ export function useOmnichannelInboxOutboundPipeline(options: {
     }
 
     return payload;
+  }
+
+  // Com anexo, o POST vira multipart: `payload` (JSON) seguido de `file` (o arquivo cru).
+  function buildSendRequestBody(payload: Record<string, unknown>, attachment: OutboundAttachment | null) {
+    if (!attachment) {
+      return payload;
+    }
+    const form = new FormData();
+    form.append("payload", JSON.stringify(payload));
+    form.append("file", attachment.file, attachment.file.name);
+    return form;
   }
 
   async function buildOutboundRequestPayload(params: {
@@ -226,12 +244,13 @@ export function useOmnichannelInboxOutboundPipeline(options: {
     const base = baseByType[attachmentEntry.type];
     const perMb = perMbMsByType[attachmentEntry.type];
 
-    return Math.min(300_000, Math.max(base, sizeInMb * perMb));
+    // Teto de 30 min, igual ao prazo de leitura da rota de upload no servidor.
+    return Math.min(1_800_000, Math.max(base, sizeInMb * perMb));
   }
 
   async function sendConversationMessage(
     conversationId: string,
-    payload: Record<string, unknown>,
+    payload: Record<string, unknown> | FormData,
     forceDirect = false,
     timeoutMs = 90_000
   ) {
@@ -283,7 +302,6 @@ export function useOmnichannelInboxOutboundPipeline(options: {
     }
 
     options.sendError.value = "";
-    options.pendingSendCount.value += 1;
 
     const optimisticMessage = options.createOptimisticMessage({
       conversationId,
@@ -300,12 +318,63 @@ export function useOmnichannelInboxOutboundPipeline(options: {
       options.clearAttachment({ revokePreview: false });
     }
 
+    await dispatchOutbound({
+      conversationId,
+      text,
+      attachment: currentAttachment,
+      reply: currentReply,
+      aiReplyDraftId: currentAIReplyDraftId,
+      optimisticMessage,
+      mentionedJids: optionsOverride?.mentionedJids,
+      linkPreviewEnabled: optionsOverride?.linkPreviewEnabled
+    });
+  }
+
+  interface OutboundDispatch {
+    conversationId: string;
+    text: string;
+    attachment: OutboundAttachment | null;
+    reply: Message | null;
+    aiReplyDraftId: string | null;
+    optimisticMessage: Message;
+    mentionedJids?: string[];
+    linkPreviewEnabled?: boolean;
+  }
+
+  function isAbortError(error: unknown) {
+    const data = asRecord((error as { data?: unknown } | null)?.data);
+    return data?.aborted === true;
+  }
+
+  function revokeAttachmentPreview(attachmentEntry: OutboundAttachment | null) {
+    if (attachmentEntry?.previewUrl?.startsWith("blob:")) {
+      URL.revokeObjectURL(attachmentEntry.previewUrl);
+    }
+  }
+
+  // Envia (ou reenvia) a mensagem otimista. Com anexo, o progresso do upload fica em
+  // useOutboundUploads; a falha guarda o arquivo para "Tentar novamente" sem escolher de novo.
+  async function dispatchOutbound(params: OutboundDispatch) {
+    const { conversationId, text, attachment: currentAttachment, reply: currentReply, optimisticMessage } = params;
+    const abortController = currentAttachment ? new AbortController() : null;
+    options.pendingSendCount.value += 1;
+    if (currentAttachment) {
+      setOutboundUpload(optimisticMessage.id, {
+        phase: "uploading",
+        loaded: 0,
+        total: currentAttachment.file.size,
+        error: "",
+        retry: null,
+        cancel: () => abortController?.abort()
+      });
+    }
+
     try {
       const metadataJson = buildOutboundMetadataJson({
         reply: currentReply,
         text,
-        mentionedJids: optionsOverride?.mentionedJids,
-        linkPreviewEnabled: optionsOverride?.linkPreviewEnabled,
+        mentionedJids: params.mentionedJids,
+        linkPreviewEnabled: params.linkPreviewEnabled,
         attachment: currentAttachment
       });
       const body = await buildOutboundRequestPayload({
@@ -316,24 +385,40 @@ export function useOmnichannelInboxOutboundPipeline(options: {
       if (currentReply) {
         body.replyToMessageId = currentReply.id;
       }
-      if (currentAIReplyDraftId) {
-        body.aiReplyDraftId = currentAIReplyDraftId;
+      if (params.aiReplyDraftId) {
+        body.aiReplyDraftId = params.aiReplyDraftId;
       }
       const directTimeoutMs = resolveDirectTimeoutMs(currentAttachment);
+      const requestBody = buildSendRequestBody(body, currentAttachment);
 
-      const created = await sendConversationMessage(
-        conversationId,
-        body,
-        Boolean(currentAttachment),
-        directTimeoutMs
-      );
+      const created = currentAttachment && options.apiUpload && requestBody instanceof FormData
+        ? await options.apiUpload<Message>(`/conversations/${conversationId}/messages`, {
+          body: requestBody,
+          timeout: Math.max(120_000, directTimeoutMs + 30_000),
+          signal: abortController?.signal,
+          onProgress: ({ loaded, total }) => {
+            setOutboundUpload(optimisticMessage.id, { phase: "uploading", loaded, total });
+          },
+          // Ultimo byte enviado: o servidor ainda grava o arquivo e enfileira o envio.
+          onUploaded: () => {
+            setOutboundUpload(optimisticMessage.id, { phase: "processing", cancel: null });
+          }
+        })
+        : await sendConversationMessage(
+          conversationId,
+          requestBody,
+          Boolean(currentAttachment),
+          directTimeoutMs
+        );
 
+      clearOutboundUpload(optimisticMessage.id);
+      revokeAttachmentPreview(currentAttachment);
       options.messages.value = options.mergeMessages(
         options.messages.value.filter((entry) => entry.id !== optimisticMessage.id),
         [created]
       );
       options.updateConversationPreviewFromMessage(created);
-      options.onAIReplyDraftSent?.(currentAIReplyDraftId);
+      options.onAIReplyDraftSent?.(params.aiReplyDraftId);
       try {
         await options.onAuthoritativeMessageCreated?.(conversationId);
       } catch {
@@ -349,6 +434,14 @@ export function useOmnichannelInboxOutboundPipeline(options: {
         void options.reconcilePendingMessageStatus(created.conversationId, created.id);
       }
     } catch (error) {
+      // Cancelado pelo usuario: some da conversa, como no WhatsApp. Nada chegou ao servidor.
+      if (currentAttachment && isAbortError(error)) {
+        clearOutboundUpload(optimisticMessage.id);
+        revokeAttachmentPreview(currentAttachment);
+        options.messages.value = options.messages.value.filter((entry) => entry.id !== optimisticMessage.id);
+        return;
+      }
+
       options.messages.value = options.mergeMessages(
         options.messages.value,
         [
@@ -368,14 +461,54 @@ export function useOmnichannelInboxOutboundPipeline(options: {
         options.replyTarget.value = currentReply;
       }
 
-      options.sendError.value = formatSendError(error);
-    } finally {
-      if (currentAttachment?.previewUrl?.startsWith("blob:")) {
-        URL.revokeObjectURL(currentAttachment.previewUrl);
+      const message = formatSendError(error);
+      if (currentAttachment) {
+        // O preview (blob:) continua vivo para o reenvio; e revogado no sucesso ou ao descartar.
+        setOutboundUpload(optimisticMessage.id, {
+          phase: "failed",
+          error: message,
+          cancel: () => discardFailedUpload(optimisticMessage.id, currentAttachment),
+          retry: () => {
+            options.messages.value = options.mergeMessages(options.messages.value, [
+              { ...optimisticMessage, status: "PENDING", updatedAt: new Date().toISOString() }
+            ]);
+            void dispatchOutbound(params);
+          }
+        });
       }
+      options.sendError.value = message;
+    } finally {
       options.pendingSendCount.value = Math.max(0, options.pendingSendCount.value - 1);
     }
   }
+
+  function discardFailedUpload(messageId: string, attachmentEntry: OutboundAttachment) {
+    clearOutboundUpload(messageId);
+    revokeAttachmentPreview(attachmentEntry);
+    options.messages.value = options.messages.value.filter((entry) => entry.id !== messageId);
+  }
+
+  // Mensagem que chegou ao servidor e falhou no provedor: o back a devolve ao outbox
+  // (POST .../resend). O arquivo ja esta gravado, nao sobe de novo.
+  async function resendFailedServerMessage(messageId: string, conversationId: string) {
+    if (!options.canManageConversation.value) {
+      options.sendError.value = "Seu perfil e somente leitura nesta inbox.";
+      return;
+    }
+    try {
+      const requeued = await options.apiFetch<Message>(
+        `/conversations/${conversationId}/messages/${messageId}/resend`,
+        { method: "POST" }
+      );
+      options.messages.value = options.mergeMessages(options.messages.value, [options.normalizeMessage(requeued)]);
+      options.sendError.value = "";
+      void options.reconcilePendingMessageStatus(conversationId, messageId);
+    } catch (error) {
+      options.sendError.value = formatSendError(error, "Nao foi possivel reenviar a mensagem.");
+    }
+  }
+
+  registerServerResendHandler(resendFailedServerMessage);
 
   async function sendContactCard(payload: {
     name: string;
@@ -490,6 +623,7 @@ export function useOmnichannelInboxOutboundPipeline(options: {
 
   return {
     sendMessage,
-    sendContactCard
+    sendContactCard,
+    resendFailedServerMessage
   };
 }

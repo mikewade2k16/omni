@@ -113,7 +113,12 @@ onMounted(() => void loadVersions())
     </template>
 
     <template #simulator>
-      <ConfigAiAgentSimulator :agent-id="agent.id" :versions="versions" :disabled="disabled" />
+      <ConfigAiAgentSimulator
+        :agent-id="agent.id"
+        :versions="versions"
+        :active-version-id="local.activeVersionId"
+        :disabled="disabled"
+      />
     </template>
 
     <template #identity>

@@ -19,6 +19,7 @@ const {
   stickyDateLabel,
   isGroupConversation,
   showOutboundOperatorLabel,
+  currentUserId,
   canManageConversation,
   chatBodyRef,
   onChatScroll,
@@ -108,6 +109,7 @@ const {
   "stickyDateLabel",
   "isGroupConversation",
   "showOutboundOperatorLabel",
+  "currentUserId",
   "canManageConversation",
   "chatBodyRef",
   "onChatScroll",
@@ -186,7 +188,11 @@ const {
 <template>
   <div :ref="chatBodyRef" class="chat-page__chat-body" @scroll="onChatScroll($event)" @click="onChatBodyClick($event)">
     <div v-if="loadingMessages" class="chat-page__empty">Carregando mensagens...</div>
-    <div v-else-if="!activeConversation" class="chat-page__empty">Selecione uma conversa para iniciar o atendimento.</div>
+    <div v-else-if="!activeConversation" class="chat-page__no-conversation">
+      <UIcon name="i-lucide-messages-square" class="chat-page__no-conversation-icon" />
+      <p class="chat-page__no-conversation-title">Nenhuma conversa aberta</p>
+      <p class="chat-page__no-conversation-hint">Escolha uma conversa na lista ao lado para responder.</p>
+    </div>
 
     <template v-else>
       <InboxChatSelectionToolbar
@@ -229,6 +235,7 @@ const {
           :item="item"
           :is-group-conversation="isGroupConversation"
           :show-outbound-operator-label="showOutboundOperatorLabel"
+          :current-user-id="currentUserId"
           :can-manage-conversation="canManageConversation"
           :selection-mode="selectionMode"
           :on-set-reply="onSetReply"
@@ -318,7 +325,8 @@ const {
   min-height: 0 !important;
   overflow-y: auto;
   position: relative;
-  scroll-behavior: smooth;
+  /* Rolagem instantanea por padrao: animar pelo CSS faz abrir a conversa virar uma rolagem
+     longa. Suave so onde o codigo pede (botao "ir para as ultimas", mensagem respondida). */
 }
 
 .chat-page__empty,
@@ -386,5 +394,31 @@ const {
 .chat-unread-separator > span {
   color: rgb(var(--primary));
   border-color: rgb(var(--primary) / 0.45);
+}
+.chat-page__no-conversation {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  height: 100%;
+  min-height: 16rem;
+  text-align: center;
+  color: rgb(var(--muted));
+}
+
+.chat-page__no-conversation-icon {
+  width: 2.25rem;
+  height: 2.25rem;
+  opacity: 0.6;
+}
+
+.chat-page__no-conversation-title {
+  font-weight: 600;
+  color: rgb(var(--text));
+}
+
+.chat-page__no-conversation-hint {
+  font-size: 0.85rem;
 }
 </style>

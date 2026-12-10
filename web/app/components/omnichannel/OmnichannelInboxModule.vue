@@ -36,6 +36,9 @@ import {
 const emit = defineEmits<{
   (event: "configure"): void;
 }>();
+// active=false quando o inbox fica escondido atras do funil (mesma pagina, sem desmontar):
+// a conversa aberta e o realtime continuam, mas atalhos de teclado nao agem no fundo.
+const props = withDefaults(defineProps<{ active?: boolean }>(), { active: true });
 
 const sessionSimulation = useSessionSimulationStore();
 const auth = useAuthStore();
@@ -563,6 +566,9 @@ const OPEN_OVERLAY_SELECTOR = [
 // Esc fecha a conversa aberta (como no WhatsApp Web), mas só depois de qualquer
 // camada mais interna (modal, menu, emoji, resposta, seleção) ter tratado a tecla.
 function onGlobalEscape(event: KeyboardEvent) {
+  if (!props.active) {
+    return;
+  }
   if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) {
     return;
   }
@@ -611,6 +617,22 @@ onBeforeUnmount(() => {
     document.removeEventListener("keydown", onGlobalEscape);
   }
 });
+
+// Link vindo do funil de leads (/omnichannel?conversation=<id>): abre a conversa assim que ela
+// aparece na lista autorizada pelo Go e limpa o parametro (nao reabre em recargas).
+const route = useRoute();
+const router = useRouter();
+watch(
+  () => [route.query.conversation, conversations.value.length] as const,
+  ([requested]) => {
+    const conversationId = typeof requested === "string" ? requested : "";
+    if (!conversationId || !conversations.value.some((entry) => entry.id === conversationId)) return;
+    const { conversation: _ignored, ...rest } = route.query;
+    void router.replace({ query: rest });
+    if (activeConversationId.value !== conversationId) void selectConversation(conversationId);
+  },
+  { immediate: true }
+);
 
 watch([sidebarView, search, channel, status, canManagePrivacy], ([view]) => {
   if (import.meta.client && view === "contacts") {

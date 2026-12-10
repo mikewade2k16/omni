@@ -29,6 +29,44 @@ Regras de trabalho (aprendidas em 2026-11-23):
 - **E-mail local:** vai para o Mailpit (http://localhost:8025).
 - **E-mail em produção:** sai pelo Gmail, com SMTP no `.env.production` da VPS.
 
+## Recuperacao de containers e uptime (2026-12-03)
+
+- [~] Publico online por projeto (2026-12-03): Omni deduplicado por usuario e
+      sessoes dos cardapios na janela de 90 s; medicao propria da Crow preparada
+      no repo crow-php, com proxy e token somente no servidor. Migration 0335,
+      registro da fonte e aplicacao local PENDENTES: Docker retornou filesystem
+      read-only e depois ficou indisponivel. Nao afirmar ativacao nem medicao real
+      antes de recuperar ambiente, aplicar e validar; nao apagar volumes/credenciais.
+
+- [x] Ajuste local (2026-12-03), sem commit: resumo com graficos reais de uso/5xx
+      e p95 horario, disco e memoria por container; sinais compactos e acoes sugeridas
+      a partir das evidencias. Comparacao somente de janelas completas; sem metricas
+      inventadas de disponibilidade ou visitantes. Consulta SQL agregada com cache.
+
+- [x] Implementacao local (2026-12-03), sem commit: entrada orientada a status/acao,
+      com quatro cards e cinco problemas no maximo. Ferramentas antigas preservadas
+      em rota de diagnostico; configuracoes em rota propria. Projecao do host e
+      endpoint minimo `/status`, com frescor por fonte e ausencia de dados explicita.
+      Fundamentacao: Google SRE (dashboards respondem perguntas do servico) e NN/g
+      (progressive disclosure). Validacao visual pendente de autorizacao.
+
+- [x] Implementacao local, sem commit: corrigida a suposicao de que exited com
+      always/unless-stopped prova parada manual; exit nao zero agora alerta
+      (regressao Tavola/255). Testes do modulo Go passando.
+- [x] Supervisor separado no host: eventos/manutencao, limites por container,
+      fila persistida de avisos e HTTPS dos dominios publicados no Caddy.
+      Runbook e testes em `scripts/monitoring/README.md`.
+- [ ] Instalar na VPS, validar inventario/canais e habilitar recuperacao apos
+      aprovacao especifica. Nao confundir implementacao local com cobertura ativa.
+- [x] Implementacao local (2026-12-03), sem commit: historico SQLite no host e
+      resumos manha/noite + semanal com disponibilidade amostrada, lacunas, incidentes,
+      evidencias e requisicoes por dominio. Logs agregados Caddy sem IP/URI/headers,
+      excluindo sondas; horarios/canais e ativacao ainda pendentes. Nao substitui o
+      relatorio semanal de performance que ja existe dentro da API.
+- [x] Ajuste local (2026-12-03), sem commit: horarios 7h/22h em Aracaju e configuracao
+      persistida pelo painel em `vpsReports`; dia/hora semanal, fuso, ativacao e destinatarios.
+      Host sincroniza somente essa chave e usa ultimo cache valido em falha do banco.
+
 ## Feito
 
 - [x] **F0–F5 (2026-11-23):** inventário, auditoria, instrumentação, runner, painel e
@@ -65,6 +103,46 @@ Regras de trabalho (aprendidas em 2026-11-23):
     (`back/internal/modules/tools/testdata/script_draft.json`), testado no Go e no vitest.
 
 Etapas 1 e 2 commitadas em 2026-11-24, ainda sem push nem deploy. O próximo deploy aplica as migrations 0332 e 0333 e fecha os 6 alertas falsos de container em produção.
+
+## Decisão: IA fora do ar avisa em minutos, não em janela (2026-12-09)
+
+Decidido pelo responsável: **15 min sem resposta é tempo demais** para IA de atendimento. Regra
+para todo alerta de "IA fora do ar", em qualquer módulo:
+
+- Sinal = **falhas seguidas desde a última resposta ok** (padrão 2; ajustável no painel), não
+  "N falhas numa janela de X min". Uma falha isolada não alerta (soluço do provider).
+- Resolve sozinho na primeira resposta ok.
+- Tempo até o e-mail: até ~2 min (amostra de 60 s + avaliação de 60 s). Se precisar de segundos,
+  o caminho é o próprio pipeline da IA avisar no momento da falha, sem esperar o ciclo.
+- Limitação conhecida: sem tentativa (ninguém escrevendo) não há como detectar a queda.
+- Implementado no omnichannel: `omni_ai_down` (`alerts_rules_omnichannel.go`, campo
+  `consecutiveErrors` da amostra `source='omnichannel'`).
+
+### [x] Feito (2026-12-09): alerta de IA fora do ar em todos os módulos de IA
+
+Regra genérica `ai_down` (alvo = fonte, fingerprint `ai_down:<fonte>`, crítica, área `api`,
+limite padrão 2 no catálogo, `alerts_rules_ai.go`). Os dados vêm de `platform/aihealth`, lido
+direto pelo `AlertMetrics` a cada rodada (mesmo processo da API; sem amostra intermediária, aviso
+em até ~1 min). Só a última hora conta; a primeira resposta ok zera a sequência.
+
+| fonte | uso | como mede |
+| ----- | --- | --------- |
+| `calendar_chat` | Crow Assistant / chat do calendário (n8n `calendar-chat`) | memória: `postChatAsk`; `aiError` do n8n, HTTP não 2xx, JSON inválido e timeout = falha |
+| `calendar_transcribe` | ditado do chat (n8n `calendar-transcribe`) | memória: `postTranscription` |
+| `calendar_plan` | plano mensal de conteúdo (n8n + callback) | memória: falha do dispatch = falha; callback `done` = ok, `error` = falha |
+| `queue_transcription` | Whisper das gravações de atendimento (final e quase ao vivo) | memória: cada tentativa no `WhisperClient` |
+| `queue_analysis` | resumo/análise do atendimento (n8n) | memória: `N8nAnalyzer.Analyze`, depois das pré-condições de configuração |
+| `automation_omni_chat` | Omni Chat da operação (n8n `omni-chat`) | memória: `N8NClient.Ask` |
+| `finance_plus` | Finance Plus (explicação e conversa) | SQL: `finance.plus_llm_runs`, falha = `provider_unavailable`/`invalid_response`, ok = `completed`/`insufficient_evidence` |
+| `intelligence_runtime` | runtime do customer intelligence | SQL: `intelligence.runtime_runs`, falha = `error_code` `provider_unavailable`/`deadline_exceeded`/`schema_violation`, ok = `succeeded` |
+
+Migration 0339: índices parciais por `completed_at` nas duas tabelas (as consultas são globais).
+Cancelamento do chamador não conta. Contador em memória zera em reinício da API.
+
+Não cobertos (sem sinal no Go): o robô de WhatsApp do `automation` (o LLM roda dentro do
+workflow n8n; o Go só serve `runtime-config`) e a análise de mídia do omnichannel
+(`messaging.media_analyses`, módulo com regra própria). Cobrir exigiria o workflow avisar a API,
+o que muda o n8n (fora do escopo).
 
 ## Backlog — do mais rápido ao mais complexo
 

@@ -22,6 +22,7 @@ interface ForwardMessagesResponse {
   failedToQueueCount: number;
   failedToQueueIds: string[];
   messages: Message[];
+  failureReason?: string;
 }
 
 function normalizeUniqueIds(messageIds: string[]) {

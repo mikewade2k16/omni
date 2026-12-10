@@ -192,6 +192,8 @@ type ConversationView struct {
 	UpdatedAt           time.Time          `json:"updatedAt"`
 	LastMessageAt       time.Time          `json:"lastMessageAt"`
 	LastMessage         *LastMessageView   `json:"lastMessage"`
+	// LastOwnOutboundAt ordena as "Conversas recentes" do Encaminhar (ultimo envio proprio).
+	LastOwnOutboundAt *time.Time `json:"lastOwnOutboundAt,omitempty"`
 }
 
 type ConversationPageView struct {
@@ -393,7 +395,13 @@ type ConversationPageFilter struct {
 	InstanceID    string
 	QueueID       string
 	ResponsibleID string
+	// Sort vazio = inbox (last_message_at, paginado). ConversationSortOwnOutbound = so conversas
+	// para onde o proprio numero enviou, pela data desse envio, sem paginacao (recentes do
+	// Encaminhar).
+	Sort string
 }
+
+const ConversationSortOwnOutbound = "ownOutbound"
 
 const (
 	defaultMessageLimit      = 100

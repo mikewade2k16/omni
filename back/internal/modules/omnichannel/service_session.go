@@ -411,6 +411,10 @@ func (s *SessionService) assertInstance(ctx context.Context, accountID string, c
 // applyState concilia o SessionState do provider com o banco/cache: QR -> cache; numero
 // resolvido -> guard (409) + grava.
 func (s *SessionService) applyState(ctx context.Context, accountID string, inst sessionInstance, state channel.SessionState) error {
+	// Estado de conexao para o monitor (observabilidade). Falha aqui nunca derruba o status.
+	if err := s.store.RecordInstanceConnection(ctx, accountID, inst.ID, state.Connected, connectionSourceStatusCheck); err != nil {
+		s.logger.Warn("omnichannel_connection_state_record_failed", "account_id", accountID, "instance_id", inst.ID)
+	}
 	// So mexe no cache do QR quando ha um QR NOVO (connect/webhook) ou quando conectou (limpa
 	// o QR pendente). Status() nao carrega QR (vem vazio); sobrescrever com vazio APAGARIA o QR
 	// que o connect acabou de cachear — o generateQrCode roda status+qrcode em paralelo, e a

@@ -119,11 +119,20 @@ func (s *Store) ClearInstancePhone(ctx context.Context, accountID, instanceID st
 
 // SetInstanceCredentials grava o ciphertext (ja cifrado pelo secretbox no service) da
 // instancia. NUNCA recebe a chave crua — o service cifra antes. Filtra por account.
+//
+// Numero na API oficial NAO aceita esta credencial (e a API key da Evolution/WAHA): gravar
+// aqui sobrescreveria o token da Meta. A credencial da Meta vai por PUT .../meta-cloud.
 func (s *Store) SetInstanceCredentials(ctx context.Context, accountID, instanceID, ciphertext string) error {
-	_, err := s.pool.Exec(ctx, `update messaging.whatsapp_instances
+	tag, err := s.pool.Exec(ctx, `update messaging.whatsapp_instances
 		set credentials_ciphertext = nullif($3,''), updated_at = now()
-		where account_id = $1::uuid and id = $2::uuid`, accountID, instanceID, ciphertext)
-	return err
+		where account_id = $1::uuid and id = $2::uuid and provider <> 'meta_whatsapp_cloud'`, accountID, instanceID, ciphertext)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrProviderUnsupported
+	}
+	return nil
 }
 
 // FindInstanceUsingPhone diz qual OUTRA instancia da conta ja usa o numero (C6). Exclui a

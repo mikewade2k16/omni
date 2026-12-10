@@ -1,5 +1,10 @@
 # AGENT
 
+Presenca publica (0335): `obs.public_sources` registra projetos autorizados e somente
+hash do token do servidor; `obs.public_presence` guarda ID aleatorio curto e last_seen.
+Dados globais de operacao, leitura apenas platform_admin, escrita vinculada a fonte
+autenticada. Sem IP, pagina, nome ou credencial em claro. Migration local ainda pendente.
+
 ## Escopo
 
 Estas instrucoes valem para tudo que for banco de dados no backend:

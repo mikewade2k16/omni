@@ -42,6 +42,7 @@ func (s *Service) Settings(ctx context.Context) (map[string]any, error) {
 		"alerts":       st.Alerts,
 		"email":        st.Email,
 		"weeklyReport": st.Weekly,
+		"vpsReports":   st.VPS,
 		"rulesCatalog": rulesCatalog,
 		"channel": map[string]any{
 			"email":                "active",

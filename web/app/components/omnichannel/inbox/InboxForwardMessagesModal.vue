@@ -1,97 +1,79 @@
 <script setup lang="ts">
-import { UButton, UInput, UModal } from "#components";
+import { UAvatar, UButton, UIcon, UInput, UModal } from "#components";
 import { computed, ref, watch } from "vue";
 import type { Conversation } from "~/types";
+import { resolveAvatarSource } from "~/composables/omnichannel/useAvatarProxy";
+import { useForwardTargets } from "~/composables/omnichannel/useForwardTargets";
+import { useApi } from "~/composables/useApi";
+import {
+  FORWARD_MAX_TARGETS,
+  buildForwardSections,
+  forwardTargetName,
+  forwardTargetPhone,
+  isGroupConversation
+} from "~/domain/omnichannel/forward-targets";
 
+// Encaminhar como no WhatsApp: recentes, grupos e contatos; marca ate 5 destinos e envia.
 const props = defineProps<{
   open: boolean;
   loading: boolean;
   selectedCount: number;
   conversations: Conversation[];
   activeConversationId: string | null;
+  errorMessage?: string;
 }>();
 
 const emit = defineEmits<{
   (event: "update:open", value: boolean): void;
-  (event: "select-conversation", conversationId: string): void;
+  (event: "select-conversation", conversationIds: string[]): void;
 }>();
 
 const search = ref("");
+const selectedIds = ref<string[]>([]);
 
-function isTechnicalConversationLabel(value: string | null | undefined) {
-  const normalized = value?.trim().toLowerCase() ?? "";
-  if (!normalized) {
-    return true;
-  }
-
-  if (
-    normalized.endsWith("@s.whatsapp.net") ||
-    normalized.endsWith("@g.us") ||
-    normalized.endsWith("@lid")
-  ) {
-    return true;
-  }
-
-  const digitsOnly = normalized.replace(/\D/g, "");
-  return digitsOnly.length >= 7 && !/[a-z]/i.test(normalized);
-}
-
-function getConversationDisplayPhone(conversationEntry: Conversation) {
-  const contactDigits = conversationEntry.contactPhone?.replace(/\D/g, "") ?? "";
-  if (contactDigits) {
-    return contactDigits;
-  }
-
-  return conversationEntry.externalId.replace(/\D/g, "");
-}
-
-function getConversationDisplayName(conversationEntry: Conversation) {
-  const contactName = conversationEntry.contactName?.trim() ?? "";
-  if (contactName && !isTechnicalConversationLabel(contactName)) {
-    return contactName;
-  }
-
-  const displayPhone = getConversationDisplayPhone(conversationEntry);
-  if (displayPhone) {
-    if (conversationEntry.externalId.trim().toLowerCase().endsWith("@g.us")) {
-      return "Grupo sem nome";
-    }
-    return displayPhone;
-  }
-
-  return conversationEntry.externalId.trim().toLowerCase().endsWith("@g.us")
-    ? "Grupo sem nome"
-    : "Contato";
-}
-
-const filteredConversations = computed(() => {
-  const needle = search.value.trim().toLowerCase();
-  return props.conversations.filter((conversationEntry) => {
-    if (conversationEntry.id === props.activeConversationId) {
-      return false;
-    }
-
-    if (!needle) {
-      return true;
-    }
-
-    const candidates = [
-      getConversationDisplayName(conversationEntry),
-      getConversationDisplayPhone(conversationEntry)
-    ]
-      .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
-      .map((value) => value.toLowerCase());
-
-    return candidates.some((value) => value.includes(needle));
-  });
+// A lista vem do servidor (recentes pelo ultimo envio proprio + todas + busca), nao do filtro
+// da barra lateral; `conversations` (ja carregadas) so cobre o intervalo ate a resposta.
+const { apiFetch } = useApi();
+const { conversations: targets, loading: loadingTargets } = useForwardTargets({
+  apiFetch,
+  isOpen: () => props.open,
+  search,
+  localConversations: () => props.conversations
 });
 
-function closeModal() {
-  emit("update:open", false);
+const sections = computed(() =>
+  buildForwardSections(targets.value, props.activeConversationId, search.value)
+);
+const selectedTargets = computed(() =>
+  selectedIds.value
+    .map((id) => targets.value.find((entry) => entry.id === id))
+    .filter((entry): entry is Conversation => Boolean(entry))
+);
+const limitReached = computed(() => selectedIds.value.length >= FORWARD_MAX_TARGETS);
+
+function isSelected(id: string) {
+  return selectedIds.value.includes(id);
 }
 
-function selectConversation(conversationId: string) {
-  emit("select-conversation", conversationId);
+function toggle(id: string) {
+  if (isSelected(id)) {
+    selectedIds.value = selectedIds.value.filter((entry) => entry !== id);
+    return;
+  }
+  if (!limitReached.value) {
+    selectedIds.value = [...selectedIds.value, id];
+  }
+}
+
+function subtitle(entry: Conversation) {
+  if (isGroupConversation(entry)) return "Grupo";
+  return forwardTargetPhone(entry);
+}
+
+function send() {
+  if (selectedIds.value.length > 0 && !props.loading) {
+    emit("select-conversation", [...selectedIds.value]);
+  }
 }
 
 watch(
@@ -99,6 +81,7 @@ watch(
   (value) => {
     if (!value) {
       search.value = "";
+      selectedIds.value = [];
     }
   }
 );
@@ -107,49 +90,82 @@ watch(
 <template>
   <UModal
     :open="open"
-    title="Encaminhar mensagens"
-    :description="`${selectedCount} selecionada(s)`"
+    title="Encaminhar mensagem"
+    :description="`${selectedCount} mensagem(ns) para encaminhar`"
     @update:open="emit('update:open', $event)"
   >
     <template #body>
       <div class="forward-modal">
-        <div class="forward-modal__header">
-          <UButton size="xs" color="neutral" variant="ghost" @click="closeModal">
-            Fechar
-          </UButton>
-        </div>
-
         <UInput
           v-model="search"
-          class="forward-modal__search"
-          size="sm"
+          size="md"
           color="neutral"
           variant="outline"
           icon="i-lucide-search"
-          placeholder="Buscar conversa destino"
+          placeholder="Pesquisar nome ou número"
+          autofocus
         />
 
         <div class="forward-modal__list">
-          <button
-            v-for="conversationEntry in filteredConversations"
-            :key="conversationEntry.id"
-            type="button"
-            class="forward-modal__item"
-            :disabled="loading"
-            @click="selectConversation(conversationEntry.id)"
-          >
-            <span class="forward-modal__item-name">
-              {{ getConversationDisplayName(conversationEntry) }}
-            </span>
-            <span class="forward-modal__item-meta">
-              {{ conversationEntry.channel }} | {{ conversationEntry.status }}
-            </span>
-          </button>
+          <section v-for="section in sections" :key="section.key" class="forward-modal__section">
+            <p class="forward-modal__section-title">{{ section.title }}</p>
+            <button
+              v-for="entry in section.items"
+              :key="entry.id"
+              type="button"
+              class="forward-modal__item"
+              :class="{ 'forward-modal__item--selected': isSelected(entry.id) }"
+              :disabled="loading || (limitReached && !isSelected(entry.id))"
+              :aria-pressed="isSelected(entry.id)"
+              @click="toggle(entry.id)"
+            >
+              <span class="forward-modal__check" aria-hidden="true">
+                <UIcon v-if="isSelected(entry.id)" name="i-lucide-check" />
+              </span>
+              <UAvatar
+                :src="resolveAvatarSource(entry.contactAvatarUrl)"
+                :alt="forwardTargetName(entry)"
+                :icon="isGroupConversation(entry) ? 'i-lucide-users' : undefined"
+                size="md"
+              />
+              <span class="forward-modal__item-text">
+                <span class="forward-modal__item-name">{{ forwardTargetName(entry) }}</span>
+                <span v-if="subtitle(entry)" class="forward-modal__item-meta">{{ subtitle(entry) }}</span>
+              </span>
+            </button>
+          </section>
 
-          <p v-if="!filteredConversations.length" class="forward-modal__empty">
-            Nenhuma conversa disponivel para encaminhamento.
+          <p v-if="!sections.length" class="forward-modal__empty">
+            {{
+              loadingTargets
+                ? "Carregando conversas..."
+                : search
+                  ? "Nenhuma conversa encontrada."
+                  : "Nenhuma conversa disponível."
+            }}
           </p>
         </div>
+
+        <p v-if="errorMessage" class="forward-modal__error" role="alert">{{ errorMessage }}</p>
+
+        <footer class="forward-modal__footer">
+          <span class="forward-modal__targets">
+            <template v-if="selectedTargets.length">
+              {{ selectedTargets.map((entry) => forwardTargetName(entry)).join(", ") }}
+            </template>
+            <template v-else>Selecione até {{ FORWARD_MAX_TARGETS }} conversas</template>
+          </span>
+          <UButton
+            color="primary"
+            icon="i-lucide-send-horizontal"
+            :loading="loading"
+            :disabled="!selectedTargets.length"
+            :aria-label="`Encaminhar para ${selectedTargets.length} conversa(s)`"
+            @click="send"
+          >
+            Encaminhar
+          </UButton>
+        </footer>
       </div>
     </template>
   </UModal>
@@ -157,54 +173,118 @@ watch(
 
 <style scoped>
 .forward-modal {
-  padding: 1rem;
   display: grid;
   gap: 0.75rem;
 }
 
-.forward-modal__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: flex-end;
-}
-
 .forward-modal__list {
   display: grid;
-  gap: 0.45rem;
-  max-height: min(22rem, 60vh);
+  gap: 0.75rem;
+  max-height: min(26rem, 60vh);
   overflow-y: auto;
 }
 
-.forward-modal__item {
-  width: 100%;
-  border: 1px solid rgb(var(--border));
-  border-radius: var(--radius-sm);
-  background: rgb(var(--surface-2));
-  padding: 0.75rem;
-  text-align: left;
+.forward-modal__section {
   display: grid;
-  gap: 0.2rem;
+  gap: 0.15rem;
+}
+
+.forward-modal__section-title {
+  margin: 0 0 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgb(var(--primary));
+}
+
+.forward-modal__item {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  width: 100%;
+  padding: 0.5rem 0.55rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: rgb(var(--text));
+  text-align: left;
   cursor: pointer;
 }
 
+.forward-modal__item:hover:not(:disabled) {
+  background: rgb(var(--surface-2));
+}
+
+.forward-modal__item:focus-visible {
+  outline: 2px solid rgb(var(--primary));
+  outline-offset: -2px;
+}
+
 .forward-modal__item:disabled {
-  cursor: wait;
-  opacity: 0.65;
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.forward-modal__check {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 1.15rem;
+  height: 1.15rem;
+  border: 2px solid rgb(var(--muted) / 0.6);
+  border-radius: 0.3rem;
+  color: rgb(var(--surface));
+  font-size: 0.8rem;
+}
+
+.forward-modal__item--selected .forward-modal__check {
+  border-color: rgb(var(--primary));
+  background: rgb(var(--primary));
+}
+
+.forward-modal__item-text {
+  display: grid;
+  min-width: 0;
 }
 
 .forward-modal__item-name {
-  font-size: 0.88rem;
-  font-weight: 700;
+  overflow: hidden;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .forward-modal__item-meta {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: rgb(var(--muted));
 }
 
-.forward-modal__empty {
+.forward-modal__empty,
+.forward-modal__error {
   margin: 0;
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   color: rgb(var(--muted));
+}
+
+.forward-modal__error {
+  color: rgb(var(--danger));
+}
+
+.forward-modal__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid rgb(var(--border));
+}
+
+.forward-modal__targets {
+  overflow: hidden;
+  font-size: 0.8rem;
+  color: rgb(var(--muted));
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

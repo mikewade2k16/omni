@@ -13,6 +13,7 @@ package evolution
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -27,10 +28,6 @@ const baileysIntegration = "WHATSAPP-BAILEYS"
 // maxResponseBytes limita o corpo lido das respostas de controle (create/connect/status/
 // send). Respostas de controle da Evolution sao pequenas; o teto barra um provider hostil.
 const maxResponseBytes = 4 << 20 // 4 MiB
-
-// maxMediaResponseBytes limita o corpo do getBase64FromMediaMessage (a midia vem base64 no
-// JSON — bem maior que uma resposta de controle). Teto generoso, mas finito.
-const maxMediaResponseBytes = 100 << 20 // 100 MiB
 
 // apiError marca uma resposta HTTP nao-2xx da Evolution. NUNCA carrega o corpo (pode conter
 // eco de credencial/telefone — canonico §10): so o status, para o adapter classificar.
@@ -66,6 +63,11 @@ func (c *client) do(ctx context.Context, method, path string, body any, out any,
 		reqBody = bytes.NewReader(raw)
 	}
 
+	return c.doBody(ctx, method, path, reqBody, out, limit)
+}
+
+// doBody e o do() com o corpo JSON ja pronto (inclusive em streaming, ver sendMediaStream).
+func (c *client) doBody(ctx context.Context, method, path string, reqBody io.Reader, out any, limit int64) error {
 	url := c.baseURL + path
 	req, err := http.NewRequestWithContext(ctx, method, url, reqBody)
 	if err != nil {
@@ -151,6 +153,17 @@ func (c *client) fetchGroupInfo(ctx context.Context, instanceName, groupJID stri
 	return out, err
 }
 
+// fetchProfilePictureURL busca a foto de perfil de um contato ou grupo:
+// POST /chat/fetchProfilePictureUrl/{i} com o JID (ou numero) em `number`.
+func (c *client) fetchProfilePictureURL(ctx context.Context, instanceName, jid string) (string, error) {
+	var out struct {
+		ProfilePictureURL string `json:"profilePictureUrl"`
+	}
+	err := c.do(ctx, http.MethodPost, "/chat/fetchProfilePictureUrl/"+urlSegment(instanceName),
+		map[string]any{"number": jid}, &out, maxResponseBytes)
+	return strings.TrimSpace(out.ProfilePictureURL), err
+}
+
 // logout desconecta a instancia: DELETE /instance/logout/{i}.
 func (c *client) logout(ctx context.Context, instanceName string) error {
 	return c.do(ctx, http.MethodDelete, "/instance/logout/"+urlSegment(instanceName), nil, nil, maxResponseBytes)
@@ -198,8 +211,50 @@ func (c *client) sendMedia(ctx context.Context, instanceName string, m mediaSend
 		body["caption"] = m.Caption
 	}
 	applyQuote(body, m.Quoted)
-	err := c.do(ctx, http.MethodPost, "/message/sendMedia/"+urlSegment(instanceName), body, &out, maxResponseBytes)
+	// A Evolution baixa o arquivo e sobe para o WhatsApp antes de responder: timeout de midia.
+	media := *c
+	media.http = c.mediaHTTP()
+	if m.Source != nil {
+		// Midia privada: vai o proprio arquivo, em base64 gerado em streaming. A Evolution
+		// recusa URL sem TLD (http://api:8080/...) com 400 antes de baixar.
+		delete(body, "media")
+		err := media.doBody(ctx, http.MethodPost, "/message/sendMedia/"+urlSegment(instanceName),
+			jsonWithBase64Field(body, "media", m.Source), &out, maxResponseBytes)
+		return out, err
+	}
+	err := media.do(ctx, http.MethodPost, "/message/sendMedia/"+urlSegment(instanceName), body, &out, maxResponseBytes)
 	return out, err
+}
+
+// jsonWithBase64Field serializa body e acrescenta field com o conteudo de src em base64, tudo
+// em streaming (io.Pipe): o arquivo nunca fica inteiro em memoria, nem cru nem em base64.
+func jsonWithBase64Field(body map[string]any, field string, src io.Reader) io.Reader {
+	reader, writer := io.Pipe()
+	go func() {
+		head, err := json.Marshal(body)
+		if err != nil {
+			_ = writer.CloseWithError(err)
+			return
+		}
+		key, _ := json.Marshal(field)
+		prefix := append(bytes.TrimSuffix(head, []byte("}")), ',')
+		if len(body) == 0 {
+			prefix = []byte("{")
+		}
+		if _, err = writer.Write(append(append(prefix, key...), ':', '"')); err != nil {
+			_ = writer.CloseWithError(err)
+			return
+		}
+		encoder := base64.NewEncoder(base64.StdEncoding, writer)
+		if _, err = io.Copy(encoder, src); err == nil {
+			err = encoder.Close()
+		}
+		if err == nil {
+			_, err = writer.Write([]byte(`"}`))
+		}
+		_ = writer.CloseWithError(err)
+	}()
+	return reader
 }
 
 // sendReaction reage a uma mensagem: POST /message/sendReaction/{i}. O corpo v2 e a KEY da
@@ -230,19 +285,6 @@ func (c *client) deleteForEveryone(ctx context.Context, instanceName string, k d
 		body["participant"] = k.Participant
 	}
 	return c.do(ctx, http.MethodDelete, "/chat/deleteMessageForEveryone/"+urlSegment(instanceName), body, nil, maxResponseBytes)
-}
-
-// getBase64 baixa a midia de uma mensagem recebida:
-// POST /chat/getBase64FromMediaMessage/{i}. Resposta traz base64 + mimetype + fileName.
-func (c *client) getBase64(ctx context.Context, instanceName, messageID string) (mediaResponse, error) {
-	var out mediaResponse
-	body := map[string]any{
-		"message":      map[string]any{"key": map[string]any{"id": messageID}},
-		"convertToMp4": false,
-	}
-	err := c.do(ctx, http.MethodPost, "/chat/getBase64FromMediaMessage/"+urlSegment(instanceName),
-		body, &out, maxMediaResponseBytes)
-	return out, err
 }
 
 // ============================================================================
@@ -314,6 +356,8 @@ type mediaSend struct {
 	FileName  string
 	Caption   string
 	Quoted    *quotedSend
+	// Source, quando presente, e o arquivo em si (midia privada): substitui Media.
+	Source io.Reader
 }
 
 type quotedSend struct {
@@ -325,9 +369,12 @@ func applyQuote(body map[string]any, quoted *quotedSend) {
 	if quoted == nil || strings.TrimSpace(quoted.ExternalMessageID) == "" {
 		return
 	}
+	// So a KEY {id}: sem `message`, a Evolution busca a mensagem original no proprio banco e
+	// cita com a key completa (remoteJid/@lid, fromMe, participant). Com `message` ela usa a key
+	// parcial como veio, o Baileys monta contextInfo sem participant e o WhatsApp descarta a
+	// citacao (a resposta chega como mensagem solta).
 	body["quoted"] = map[string]any{
-		"key":     map[string]any{"id": strings.TrimSpace(quoted.ExternalMessageID)},
-		"message": map[string]any{"conversation": strings.TrimSpace(quoted.Content)},
+		"key": map[string]any{"id": strings.TrimSpace(quoted.ExternalMessageID)},
 	}
 }
 

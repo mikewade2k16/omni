@@ -1,31 +1,24 @@
 <script setup lang="ts">
 import type { AutomationAttendance } from '~/domain/omnichannel/automation-api'
+import { activityLabel, whatsappURL } from '~/domain/omnichannel/automation-format'
 
-defineProps<{
+const props = defineProps<{
   items: AutomationAttendance[]
   resumingIds?: string[]
   replyingIds?: string[]
   closingIds?: string[]
+  activeAccountId?: string
 }>()
 
 defineEmits<{
+  openConversation: [item: AutomationAttendance]
   resumeAi: [item: AutomationAttendance]
   replyAi: [item: AutomationAttendance]
   closeConversation: [item: AutomationAttendance]
 }>()
 
-function activityLabel(value: string): string {
-  const then = new Date(value).getTime()
-  if (!Number.isFinite(then)) return 'agora'
-  const minutes = Math.max(0, Math.floor((Date.now() - then) / 60_000))
-  if (minutes < 1) return 'agora'
-  if (minutes < 60) return `há ${minutes} min`
-  return `há ${Math.floor(minutes / 60)}h`
-}
-
-function whatsappURL(phone: string): string {
-  const digits = phone.replace(/\D/g, '')
-  return digits ? `https://wa.me/${digits}` : 'https://web.whatsapp.com/'
+function canOpen(item: AutomationAttendance): boolean {
+  return Boolean(props.activeAccountId) && item.client.id === props.activeAccountId
 }
 </script>
 
@@ -71,6 +64,17 @@ function whatsappURL(phone: string): string {
 
         <div class="attendance-card__actions">
           <button
+            v-if="canOpen(item)"
+            type="button"
+            class="card-action card-action--open"
+            aria-label="Abrir a conversa no inbox"
+            title="Abrir a conversa no inbox"
+            @click="$emit('openConversation', item)"
+          >
+            <UIcon name="i-lucide-message-square" />
+            Abrir conversa
+          </button>
+          <button
             v-if="item.unansweredCount > 0"
             type="button"
             class="card-action card-action--reply card-action--icon-only"
@@ -111,9 +115,11 @@ function whatsappURL(phone: string): string {
             />
             {{ closingIds?.includes(item.id) ? 'Encerrando…' : 'Encerrar conversa' }}
           </button>
+
           <a
             class="card-action card-action--icon-only"
             aria-label="Abrir conversa no WhatsApp"
+            title="Abrir conversa no WhatsApp"
             :href="whatsappURL(item.contactPhone)"
             target="_blank"
             rel="noopener noreferrer"
@@ -251,10 +257,16 @@ function whatsappURL(phone: string): string {
   background: rgb(var(--surface-2) / 0.7);
 }
 
+/* Botoes com texto dividem o espaco; os de icone ficam do tamanho do icone. */
 .attendance-card__actions {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.45rem;
+}
+
+.attendance-card__actions > .card-action:not(.card-action--icon-only) {
+  flex: 1 1 auto;
+  white-space: nowrap;
 }
 
 .card-action {
@@ -282,6 +294,11 @@ function whatsappURL(phone: string): string {
 .card-action--reply {
   border-color: rgb(var(--primary) / 0.45);
   background: rgb(var(--primary) / 0.12);
+  color: rgb(var(--primary));
+}
+
+.card-action--open {
+  border-color: rgb(var(--primary) / 0.45);
   color: rgb(var(--primary));
 }
 

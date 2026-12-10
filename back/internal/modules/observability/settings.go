@@ -48,7 +48,7 @@ type ruleCatalogItem struct {
 	Max              float64 `json:"max"`
 }
 
-// rulesCatalog lista as 22 regras do motor, com os limites atuais do código.
+// rulesCatalog lista as 30 regras do motor, com os limites atuais do código.
 var rulesCatalog = []ruleCatalogItem{
 	{Rule: "api_5xx_rate", Label: "Taxa de erros 5xx da API", Area: "api", HasThreshold: true, DefaultThreshold: 5, Unit: "% de 5xx em 5 min", Min: 1, Max: 100},
 	{Rule: "route_errors", Label: "Rota com erros 5xx", Area: "api", HasThreshold: true, DefaultThreshold: 5, Unit: "respostas 5xx em 5 min", Min: 1, Max: 1000},
@@ -72,6 +72,21 @@ var rulesCatalog = []ruleCatalogItem{
 	{Rule: "contract_errors", Label: "Recurso quebrado (front e back fora de contrato)", Area: "api", HasThreshold: true, DefaultThreshold: 2, Unit: "respostas invalid_body em 15 min", Min: 1, Max: 1000},
 	{Rule: "route_4xx_spike", Label: "Rota recusando a maioria das requisições (400/422)", Area: "api", HasThreshold: true, DefaultThreshold: 50, Unit: "% de 400/422 em 15 min", Min: 5, Max: 100},
 	{Rule: "deploy_regression", Label: "Erros novos depois do deploy", Area: "api", HasThreshold: true, DefaultThreshold: 3, Unit: "erros por rota em 15 min após o deploy", Min: 1, Max: 1000},
+	{Rule: "omni_ai_down", Label: "IA do atendimento fora do ar", Area: "omnichannel", HasThreshold: true, DefaultThreshold: 2, Unit: "falhas seguidas sem nenhuma resposta ok", Min: 1, Max: 100},
+	{Rule: "omni_ai_unanswered", Label: "Clientes sem resposta com a IA ligada", Area: "omnichannel", HasThreshold: true, DefaultThreshold: 1, Unit: "conversas esperando há mais de 5 min", Min: 1, Max: 10000},
+	{Rule: "omni_ai_queue", Label: "Fila de respostas da IA travada", Area: "omnichannel"},
+	{Rule: "omni_whatsapp_disconnected", Label: "WhatsApp desconectado com usuários com acesso", Area: "omnichannel", HasThreshold: true, DefaultThreshold: 10, Unit: "min desconectado", Min: 1, Max: 1440},
+	{Rule: "omni_realtime_degraded", Label: "Tempo real do inbox degradado", Area: "omnichannel", HasThreshold: true, DefaultThreshold: 50, Unit: "descartes/falhas em 5 min", Min: 1, Max: 100000},
+	{Rule: "omni_collector_silent", Label: "Monitor do omnichannel parado", Area: "omnichannel"},
+	{Rule: "omni_cloud_token_invalid", Label: "API oficial do WhatsApp com token inválido", Area: "omnichannel"},
+	{Rule: "omni_cloud_number_restricted", Label: "Número da API oficial bloqueado ou limitado pela Meta", Area: "omnichannel"},
+	{Rule: "omni_cloud_send_failures", Label: "Envios falhando na API oficial do WhatsApp", Area: "omnichannel", HasThreshold: true, DefaultThreshold: 5, Unit: "envios com falha na última hora", Min: 1, Max: 10000},
+	{Rule: "omni_cloud_templates_rejected", Label: "Modelos do WhatsApp recusados ou pausados", Area: "omnichannel"},
+	{Rule: "omni_cloud_quality_low", Label: "Qualidade do número da API oficial caiu (amarelo/vermelho)", Area: "omnichannel"},
+	{Rule: "omni_cloud_number_offline", Label: "Número da API oficial fora do ar na Meta", Area: "omnichannel"},
+	{Rule: "omni_cloud_webhook_silent", Label: "Webhook da API oficial parou de chegar", Area: "omnichannel"},
+	{Rule: "omni_health_error", Label: "Monitor do omnichannel sem dados do banco", Area: "omnichannel"},
+	{Rule: "ai_down", Label: "IA fora do ar (chat, transcrição, finance, intelligence, automation)", Area: "api", HasThreshold: true, DefaultThreshold: 2, Unit: "falhas seguidas sem nenhuma resposta ok", Min: 1, Max: 100},
 }
 
 func catalogItem(rule string) (ruleCatalogItem, bool) {
@@ -386,6 +401,11 @@ func parseSetting(key string, raw []byte) (value any, f fieldErrors, ok bool) {
 		var in WeeklySettings
 		if decodeErr = strictDecode(raw, &in); decodeErr == nil {
 			value, f = validateWeeklySettings(in)
+		}
+	case settingsKeyVPS:
+		var in VPSReportSettings
+		if decodeErr = strictDecode(raw, &in); decodeErr == nil {
+			value, f = validateVPSReportSettings(in)
 		}
 	default:
 		return nil, nil, false

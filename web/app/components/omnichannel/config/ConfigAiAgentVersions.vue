@@ -4,13 +4,23 @@ import AppPanelButton from '~/components/ui/AppPanelButton.vue'
 import ConfigAiAgentAdvancedSettings from '~/components/omnichannel/config/ConfigAiAgentAdvancedSettings.vue'
 import ConfigAiRoleModelSelect from '~/components/omnichannel/config/ConfigAiRoleModelSelect.vue'
 import ConfigAiAgentMediaSettings from '~/components/omnichannel/config/ConfigAiAgentMediaSettings.vue'
+import OmniFunnelSetupModal from '~/components/omnichannel/funnel/OmniFunnelSetupModal.vue'
 import { AI_PROVIDER_LABEL, AI_PROVIDERS, type CalendarAiProvider } from '~/utils/calendar'
 import type {
   OmniAICredential,
   OmniAgentVersion,
   OmniAgentVersionInput,
+  OmniFunnelConfig,
   OmniMediaConfig,
 } from '~/domain/omnichannel/config-types'
+import {
+  allFunnelFieldKeys,
+  emptyFunnelConfig,
+  funnelConfigForSave,
+  funnelConfigFromVersion,
+  funnelConfigProblem,
+  funnelStageColor,
+} from '~/domain/omnichannel/funnel'
 import { fetchAICredentials } from '~/domain/omnichannel/config-api'
 import { useAuthStore } from '~/stores/auth'
 import { createApiRequest } from '~/utils/api-client'
@@ -56,8 +66,17 @@ const form = reactive({
     includeInReply: true,
     retentionDays: 90,
   } as OmniMediaConfig,
+  funnelConfig: emptyFunnelConfig() as OmniFunnelConfig,
 })
 const hydratedVersionId = ref('')
+const funnelEditorOpen = ref(false)
+const funnelEdited = ref(false)
+
+function applyFunnel(cfg: OmniFunnelConfig): void {
+  form.funnelConfig = cfg
+  funnelEdited.value = true
+  funnelEditorOpen.value = false
+}
 const credentials = ref<OmniAICredential[]>([])
 const auth = useAuthStore()
 const runtimeConfig = useRuntimeConfig()
@@ -100,6 +119,8 @@ const createBlockedReason = computed(() => {
   if (!form.responseCredentialId) return 'Selecione a chave usada para responder.'
   if (!form.model.trim()) return 'Selecione o modelo.'
   if (!form.systemPrompt.trim()) return 'Informe o prompt principal da IA.'
+  const funnelProblem = funnelConfigProblem(form.funnelConfig)
+  if (funnelProblem) return `Funil: ${funnelProblem}`
   for (const role of ['audio', 'image', 'video', 'document'] as const) {
     const config = form.mediaConfig[role]
     if (config?.enabled && (!config.credentialId || !config.model?.trim())) {
@@ -107,6 +128,17 @@ const createBlockedReason = computed(() => {
     }
   }
   return ''
+})
+
+// Chaves ja publicadas ficam fixas: cards existentes apontam para elas.
+const savedFunnelKeys = computed(() => {
+  const keys = new Set<string>()
+  for (const version of props.versions) {
+    const cfg = funnelConfigFromVersion(version.funnelConfig)
+    cfg.stages.forEach((stage) => keys.add(stage.key))
+    allFunnelFieldKeys(cfg).forEach((key) => keys.add(key))
+  }
+  return [...keys]
 })
 
 function isActive(version: OmniAgentVersion): boolean {
@@ -127,6 +159,7 @@ function hydrateFromCurrentVersion(): void {
   const base = editingVersion.value
   if (!base || hydratedVersionId.value === base.id) return
   hydratedVersionId.value = base.id
+  funnelEdited.value = false
   form.provider = supportedProvider(base.provider)
   form.model = base.model
   form.responseCredentialId = base.responseCredentialId || ''
@@ -138,6 +171,7 @@ function hydrateFromCurrentVersion(): void {
   form.minConfidence = base.minConfidence
   form.handoffOnError = base.handoffOnError
   form.handoffOnLimit = base.handoffOnLimit
+  form.funnelConfig = funnelConfigFromVersion(base.funnelConfig)
   form.mediaConfig = Object.keys(base.mediaConfig || {}).length
     ? base.mediaConfig
     : {
@@ -197,6 +231,7 @@ function submitConfiguration(): void {
     handoffOnLimit: form.handoffOnLimit,
     workflowContractVersion: 'brain.v3',
     mediaConfig: form.mediaConfig,
+    funnelConfig: funnelConfigForSave(form.funnelConfig),
   })
 }
 </script>
@@ -221,6 +256,44 @@ function submitConfiguration(): void {
             O contexto do cliente e as regras de segurança são acrescentados pelo Go.
           </span>
         </label>
+      </div>
+    </details>
+
+    <details class="calendar-config__collapse">
+      <summary class="calendar-config__collapse-head">
+        Funil de atendimento
+        {{
+          form.funnelConfig.enabled ? `(${form.funnelConfig.stages.length} etapas)` : '(desligado)'
+        }}
+      </summary>
+      <div class="calendar-config__collapse-body cfg-vers__funnel">
+        <div v-if="form.funnelConfig.stages.length" class="cfg-vers__stages">
+          <span
+            v-for="stage in form.funnelConfig.stages"
+            :key="stage.key"
+            class="cfg-vers__stage"
+            :style="{ background: funnelStageColor(form.funnelConfig, stage.key) }"
+          >
+            {{ stage.name }}
+          </span>
+        </div>
+        <span v-else class="calendar-config__hint">
+          Sem funil. A IA atende sem etapas nem dados a descobrir.
+        </span>
+        <span v-if="funnelEdited" class="calendar-config__hint">
+          Funil alterado. Salve as configurações para aplicar.
+        </span>
+        <AppPanelButton variant="ghost" :disabled="disabled" @click="funnelEditorOpen = true">
+          {{ form.funnelConfig.stages.length ? 'Editar funil' : 'Criar funil' }}
+        </AppPanelButton>
+        <OmniFunnelSetupModal
+          :open="funnelEditorOpen"
+          :config="form.funnelConfig"
+          :saved-keys="savedFunnelKeys"
+          save-label="Aplicar"
+          @close="funnelEditorOpen = false"
+          @save="applyFunnel"
+        />
       </div>
     </details>
 
@@ -275,7 +348,7 @@ function submitConfiguration(): void {
     <details class="calendar-config__collapse">
       <summary class="calendar-config__collapse-head">Escopo por cliente</summary>
       <div class="calendar-config__collapse-body">
-        <slot name="client-scope"></slot>
+        <slot name="client-scope" />
       </div>
     </details>
 
@@ -315,14 +388,14 @@ function submitConfiguration(): void {
             </span>
           </li>
         </ul>
-        <slot name="simulator"></slot>
+        <slot name="simulator" />
       </div>
     </details>
 
     <details class="calendar-config__collapse">
       <summary class="calendar-config__collapse-head">Identidade do agente</summary>
       <div class="calendar-config__collapse-body">
-        <slot name="identity"></slot>
+        <slot name="identity" />
       </div>
     </details>
 
@@ -345,6 +418,26 @@ function submitConfiguration(): void {
 .cfg-vers__history {
   display: grid;
   gap: 0.8rem;
+}
+
+.cfg-vers__funnel {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+
+.cfg-vers__stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.cfg-vers__stage {
+  padding: 0.15rem 0.55rem;
+  border-radius: 0.3rem;
+  color: #1f2430;
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
 .cfg-vers__context {

@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/mikewade2k16/lista-da-vez/back/internal/platform/aihealth"
 )
 
 // ErrN8NNotConfigured sinaliza que o webhook interno do n8n nao foi configurado
@@ -107,7 +109,13 @@ func (c *N8NClient) Ask(ctx context.Context, req OmniChatRunRequest) (OmniChatRu
 	if !c.configured() {
 		return OmniChatRunResult{}, ErrN8NNotConfigured
 	}
+	out, err := c.askOnce(ctx, req)
+	// Saude da IA (alerta ai_down): falha de rede/HTTP/JSON e timeout contam; cancelamento nao.
+	aihealth.Record(aihealth.SourceAutomationOmniChat, err)
+	return out, err
+}
 
+func (c *N8NClient) askOnce(ctx context.Context, req OmniChatRunRequest) (OmniChatRunResult, error) {
 	payload, err := json.Marshal(req)
 	if err != nil {
 		return OmniChatRunResult{}, fmt.Errorf("%w: %v", errN8NFailed, err)

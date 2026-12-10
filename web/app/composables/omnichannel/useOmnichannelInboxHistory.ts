@@ -124,7 +124,26 @@ export function useOmnichannelInboxHistory(options: {
     return currentScopeGeneration() !== generation;
   }
 
+  // O back responde 409 provider_action_unavailable enquanto a sincronizacao com o provedor
+  // nao existe. Depois da primeira resposta assim, para de pedir nesta sessao da pagina:
+  // evita uma requisicao (e um erro no console) a cada conversa aberta.
+  let providerSyncUnavailable = false;
+
+  function markProviderSyncUnavailable(error: unknown) {
+    if (!(error instanceof ApiClientError) || error.statusCode !== 409) {
+      return;
+    }
+    const code = (error.data as { error?: { code?: string } } | null)?.error?.code;
+    if (code === "provider_action_unavailable") {
+      providerSyncUnavailable = true;
+    }
+  }
+
   function canRunProviderSync() {
+    if (providerSyncUnavailable) {
+      return false;
+    }
+
     if (options.loadingWhatsAppStatus.value) {
       return false;
     }
@@ -426,7 +445,8 @@ export function useOmnichannelInboxHistory(options: {
       : (cached?.hasMore ?? false);
 
     if (isVisibleConversation) {
-      options.messages.value = nextMessages;
+      // Mantem a identidade das mensagens que nao mudaram: o Vue so redesenha a nova/alterada.
+      options.messages.value = stabilizeById(options.messages.value, nextMessages);
       options.hasMoreMessages.value = nextHasMore;
     }
 
@@ -503,6 +523,7 @@ export function useOmnichannelInboxHistory(options: {
         });
         return scopeChangedSince(scopeGeneration) ? null : result;
       } catch (error) {
+        markProviderSyncUnavailable(error);
         if (
           error instanceof ApiClientError &&
           [400, 404, 405, 409, 422, 503].includes(error.statusCode)
@@ -939,7 +960,8 @@ export function useOmnichannelInboxHistory(options: {
         }
       );
       return scopeChangedSince(scopeGeneration) ? null : result;
-    } catch {
+    } catch (error) {
+      markProviderSyncUnavailable(error);
       return null;
     } finally {
       options.historySyncInFlightByConversation.delete(conversationId);

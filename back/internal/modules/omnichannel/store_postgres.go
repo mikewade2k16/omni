@@ -63,6 +63,22 @@ const conversationCols = `c.id::text, c.instance_id::text, c.instance_scope_key,
 // (uma linha por conversa, sem multiplicar no JOIN), amarrada a MESMA account (defesa em
 // profundidade: nunca mostra mensagem de outra conta). NULL = conversa sem mensagem.
 // Usa o indice messaging_messages_conversation_created_idx — sem N+1.
+// lastOwnOutboundCol e o instante do ultimo envio do proprio numero (painel ou aparelho) na
+// conversa, so entre mensagens visiveis (respeita o reset de historico). Alimenta as "Conversas
+// recentes" do Encaminhar: grupo que so manda mensagem nunca entra. NULL = nunca enviou.
+// Usa messaging_messages_own_outbound_idx (parcial), uma leitura por conversa da pagina.
+func (s *Store) lastOwnOutboundCol() string {
+	return `, ` + s.lastOwnOutboundExpression()
+}
+
+func (s *Store) lastOwnOutboundExpression() string {
+	return `(select own.created_at from messaging.messages own
+		where own.account_id=c.account_id and own.conversation_id=c.id
+		  and own.direction='OUTBOUND' and own.origin in ('human','provider_device')` +
+		s.historyVisibleMessagePredicate("own", "c") + `
+		order by own.created_at desc limit 1)`
+}
+
 func (s *Store) lastMessageCol() string {
 	return `,
 	(select jsonb_build_object(
@@ -424,6 +440,8 @@ type conversationRow struct {
 	// nunca scan direto em struct). NULL/vazio = conversa sem mensagem. Quem desserializa
 	// para LastMessageView e o service (view builder).
 	LastMessage json.RawMessage
+	// LastOwnOutboundAt: ultimo envio do proprio numero (ver lastOwnOutboundCol).
+	LastOwnOutboundAt *time.Time
 }
 
 func scanConversation(row rowScanner) (conversationRow, error) {
@@ -431,7 +449,7 @@ func scanConversation(row rowScanner) (conversationRow, error) {
 	err := row.Scan(&c.ID, &c.InstanceID, &c.InstanceScopeKey, &c.InstanceName,
 		&c.InstanceDisplayName, &c.Channel, &c.State, &c.ExternalID, &c.ContactID,
 		&c.ContactName, &c.ContactAvatarURL, &c.ContactPhone, &c.AssignedToID,
-		&c.CreatedAt, &c.UpdatedAt, &c.LastMessageAt, &c.LastMessage)
+		&c.CreatedAt, &c.UpdatedAt, &c.LastMessageAt, &c.LastMessage, &c.LastOwnOutboundAt)
 	return c, err
 }
 
@@ -475,7 +493,7 @@ func escapeLike(value string) string {
 }
 
 func (s *Store) ListConversations(ctx context.Context, accountID string, f ConversationFilter) ([]conversationRow, error) {
-	query := `select ` + conversationCols + s.lastMessageCol() + `
+	query := `select ` + conversationCols + s.lastMessageCol() + s.lastOwnOutboundCol() + `
 		from messaging.conversations c
 		left join messaging.whatsapp_instances i
 			on i.account_id = c.account_id and c.channel='WHATSAPP'
@@ -527,6 +545,13 @@ func (s *Store) ListConversations(ctx context.Context, accountID string, f Conve
 			s.historyVisibleMessagePredicate("sm", "c") + `
 				  and lower(sm.content) like $` + position + ` escape '\'))`
 	}
+	if f.Sort == ConversationSortOwnOutbound {
+		own := s.lastOwnOutboundExpression()
+		args = append(args, f.Limit)
+		query += ` and ` + own + ` is not null
+			order by ` + own + ` desc, c.id desc limit $` + strconv.Itoa(len(args))
+		return s.scanConversationRows(ctx, query, args)
+	}
 	if f.BeforeCursor != "" {
 		cursor, err := decodeConversationCursor(f.BeforeCursor)
 		if err != nil {
@@ -537,7 +562,10 @@ func (s *Store) ListConversations(ctx context.Context, accountID string, f Conve
 	}
 	args = append(args, f.Limit)
 	query += " order by c.last_message_at desc, c.id desc limit $" + strconv.Itoa(len(args))
+	return s.scanConversationRows(ctx, query, args)
+}
 
+func (s *Store) scanConversationRows(ctx context.Context, query string, args []any) ([]conversationRow, error) {
 	rows, err := s.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -567,7 +595,7 @@ func (s *Store) UpdateConversationGroupName(ctx context.Context, accountID, inst
 // GetConversation devolve uma conversa da account. Conversa de OUTRA account cai no
 // filtro e volta pgx.ErrNoRows -> o service traduz para ErrNotFound (404, nunca 403).
 func (s *Store) GetConversation(ctx context.Context, accountID, id string) (conversationRow, error) {
-	query := `select ` + conversationCols + s.lastMessageCol() + `
+	query := `select ` + conversationCols + s.lastMessageCol() + s.lastOwnOutboundCol() + `
 		from messaging.conversations c
 		left join messaging.whatsapp_instances i
 			on i.account_id = c.account_id and c.channel='WHATSAPP'
@@ -593,7 +621,7 @@ func (s *Store) GetConversationForCompose(ctx context.Context, accountID, id str
 		i.instance_name, i.display_name, c.channel, c.state, c.external_id, c.contact_id::text,
 		c.contact_name, c.contact_avatar_url, c.contact_phone, c.assigned_to_id,
 		c.created_at, c.updated_at, coalesce(` + visibleLastMessageAt + `, c.created_at)`
-	query := `select ` + cols + s.lastMessageCol() + `
+	query := `select ` + cols + s.lastMessageCol() + s.lastOwnOutboundCol() + `
 		from messaging.conversations c
 		left join messaging.whatsapp_instances i
 			on i.account_id=c.account_id and c.channel='WHATSAPP'

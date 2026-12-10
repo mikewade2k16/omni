@@ -89,7 +89,11 @@ async function submitCreate(): Promise<void> {
     form.displayName = ''
     form.phoneNumber = ''
     openInstanceId.value = created.id
-    ui.success('Número cadastrado. O painel de conexão foi aberto para gerar o QR.')
+    ui.success(
+      created.provider === 'meta_whatsapp_cloud'
+        ? 'Número cadastrado. Preencha os dados da Meta no painel aberto.'
+        : 'Número cadastrado. O painel de conexão foi aberto para gerar o QR.',
+    )
     await load()
   } catch (error) {
     ui.error(getApiErrorMessage(error, 'Não foi possível cadastrar o número.'))
@@ -210,7 +214,7 @@ onMounted(() => void load())
         <summary class="settings-collapse__summary">
           <div class="settings-collapse__title-wrap">
             <strong class="settings-collapse__title">Adicionar número</strong>
-            <span class="settings-collapse__text">Cadastre uma conexão Evolution e gere o QR.</span>
+            <span class="settings-collapse__text">Conecte por QR ou pela API oficial da Meta.</span>
           </div>
           <span class="settings-collapse__meta">novo</span>
           <span class="material-icons-round settings-collapse__icon" aria-hidden="true">
@@ -230,7 +234,7 @@ onMounted(() => void load())
               />
             </label>
             <AppSelectField
-              label="Provider *"
+              label="Como conectar *"
               :model-value="form.provider"
               :options="OMNI_PROVIDER_OPTIONS"
               :disabled="!canManage"

@@ -813,6 +813,10 @@ export function useTasksPageContext() {
     return tasksVisibleInProject(project.id)
   })
 
+  const taskSearchActive = computed(() =>
+    Boolean(activeProject.value?.filters.search && normalizeText(filters.search, 180)),
+  )
+
   const filteredTasks = computed(() => {
     const project = activeProject.value
     if (!project) return []
@@ -950,6 +954,7 @@ export function useTasksPageContext() {
         }
       })
       .filter((column) => !hidden.has(column.id))
+      .filter((column) => !taskSearchActive.value || column.tasks.length > 0)
       .sort((a, b) => Number(a.order || 0) - Number(b.order || 0))
   })
   const tableRows = computed(() => filteredTasks.value.map((t) => ({ ...t, clientId: t.clientId })))
@@ -2203,26 +2208,6 @@ export function useTasksPageContext() {
     }
   }
 
-  const searchOpen = ref(false)
-  function openSearch() {
-    searchOpen.value = true
-    nextTick(() => {
-      const el = document.querySelector('.tasks-toolbar__search input') as HTMLInputElement | null
-      el?.focus()
-    })
-  }
-  function closeSearch() {
-    if (!filters.search) searchOpen.value = false
-  }
-  function toggleSearch() {
-    if (searchOpen.value || filters.search) {
-      if (filters.search) filters.search = ''
-      searchOpen.value = false
-    } else {
-      openSearch()
-    }
-  }
-
   const responsibleOpen = ref(false)
   const clientOpen = ref(false)
   const typeOpen = ref(false)
@@ -2252,7 +2237,6 @@ export function useTasksPageContext() {
   })
   function clearFilters() {
     Object.assign(filters, DEFAULT_FILTERS)
-    searchOpen.value = false
   }
   function labelFor(options: { label?: string; value: string | number }[], value: string | number) {
     const found = options.find((o) => String(o.value) === String(value))
@@ -2267,7 +2251,6 @@ export function useTasksPageContext() {
         value: filters.search,
         onRemove: () => {
           filters.search = ''
-          searchOpen.value = false
         },
       })
     if (filters.responsible)
@@ -2695,8 +2678,7 @@ export function useTasksPageContext() {
       }
 
       const localTask = tasksWorkspace.tasks.value.find((task) => task.id === taskId) as
-        | (TaskItem & { version?: number })
-        | undefined
+        (TaskItem & { version?: number }) | undefined
       if (isTaskUpdatedEventAlreadyApplied(event, localTask?.version)) return
     }
 
@@ -3392,11 +3374,11 @@ export function useTasksPageContext() {
     projectModel,
     projectTasks,
     filteredTasks,
+    taskSearchActive,
     boardColumns,
     tableRows,
     projectCount,
     tableColumns,
-    searchOpen,
     responsibleOpen,
     clientOpen,
     typeOpen,
@@ -3501,9 +3483,6 @@ export function useTasksPageContext() {
     isDraftFieldVisible,
     draftAvailableFields,
     addDraftField,
-    openSearch,
-    closeSearch,
-    toggleSearch,
     clearFilters,
     labelFor,
     toggleArchive,

@@ -259,27 +259,42 @@ function isAuthEndpoint(path: string) {
   return String(path || '').includes('/v1/auth/')
 }
 
+// Authorization + X-Account-Id de toda chamada autenticada. Compartilhado com o upload por
+// XHR (api-upload.ts) para o escopo de conta continuar vindo de uma unica fonte.
+export function applyIdentityHeaders(headers: Record<string, string>, getAccessToken = null) {
+  const accessToken = typeof getAccessToken === 'function' ? getAccessToken() : getAccessToken
+
+  if (accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`
+  }
+
+  // X-Account-Id global: toda rota multi-tenant (queue/crm/tasks/...) exige o
+  // header e o backend gateia via RequireModuleByPath. Injetado a partir do
+  // provider (activeAccountId; fallback temporario para activeTenantId no boot)
+  // sem cada call-site precisar passar.
+  // Preserva quem ja envia manualmente (ex.: upload de video, managers do site).
+  const accountId = typeof accountIdProvider === 'function' ? accountIdProvider() : ''
+  if (accountId && !headers['X-Account-Id']) {
+    headers['X-Account-Id'] = accountId
+  }
+  return headers
+}
+
+// Ganchos globais (observabilidade e 401) para clientes que nao passam pelo $fetch.
+export function getApiObserver(): ApiObserver | null {
+  return apiObserver
+}
+
+export function notifyUnauthorized(path: string) {
+  if (!isAuthEndpoint(path)) {
+    unauthorizedHandler?.()
+  }
+}
+
 export function createApiRequest(runtimeConfig, getAccessToken = null) {
   return function apiRequest(path: string, options: ApiRequestOptions = {}) {
-    const headers = {
-      ...(options.headers || {}),
-    }
+    const headers = applyIdentityHeaders({ ...(options.headers || {}) }, getAccessToken)
     const normalizedMethod = String(options.method || 'GET').toUpperCase()
-    const accessToken = typeof getAccessToken === 'function' ? getAccessToken() : getAccessToken
-
-    if (accessToken) {
-      headers.Authorization = `Bearer ${accessToken}`
-    }
-
-    // X-Account-Id global: toda rota multi-tenant (queue/crm/tasks/...) exige o
-    // header e o backend gateia via RequireModuleByPath. Injetado a partir do
-    // provider (activeAccountId; fallback temporario para activeTenantId no boot)
-    // sem cada call-site precisar passar.
-    // Preserva quem ja envia manualmente (ex.: upload de video, managers do site).
-    const accountId = typeof accountIdProvider === 'function' ? accountIdProvider() : ''
-    if (accountId && !headers['X-Account-Id']) {
-      headers['X-Account-Id'] = accountId
-    }
 
     const processedOptions = { ...options }
     delete processedOptions.dedupe

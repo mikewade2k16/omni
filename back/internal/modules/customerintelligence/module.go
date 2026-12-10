@@ -143,6 +143,7 @@ func (m *Module) Build(deps modules.Dependencies) (modules.Handle, error) {
 		client = llm.New(deps.Logger)
 	}
 	repository := NewPostgresRepository(deps.Pool)
+	registerRuntimeAIHealth(deps.Pool)
 	runtimeJobStore, err := jobs.NewPostgresStore(deps.Pool, runtimeJobTable)
 	if err != nil {
 		return nil, err

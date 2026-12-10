@@ -81,6 +81,7 @@ type versionRow struct {
 	Layers               json.RawMessage
 	OutputSchema         json.RawMessage
 	MediaConfig          json.RawMessage
+	FunnelConfig         json.RawMessage
 	SchemaVersion        string
 	DebounceMS           int
 	MaxContextMessages   int
@@ -124,6 +125,7 @@ type AIAgentVersionView struct {
 	Layers               json.RawMessage `json:"layers"`
 	OutputSchema         json.RawMessage `json:"outputSchema"`
 	MediaConfig          json.RawMessage `json:"mediaConfig"`
+	FunnelConfig         json.RawMessage `json:"funnelConfig"`
 	SchemaVersion        string          `json:"schemaVersion"`
 	DebounceMS           int             `json:"debounceMs"`
 	MaxContextMessages   int             `json:"maxContextMessages"`
@@ -199,6 +201,7 @@ type AIVersionInput struct {
 	Layers               json.RawMessage `json:"layers"`
 	OutputSchema         json.RawMessage `json:"outputSchema"`
 	MediaConfig          json.RawMessage `json:"mediaConfig"`
+	FunnelConfig         json.RawMessage `json:"funnelConfig"`
 	SchemaVersion        string          `json:"schemaVersion"`
 	DebounceMS           int             `json:"debounceMs"`
 	MaxContextMessages   int             `json:"maxContextMessages"`
@@ -247,6 +250,9 @@ type SimulateInput struct {
 	Contact   *struct {
 		Name string `json:"name"`
 	} `json:"contact"`
+	// Funnel e o estado do funil da conversa de teste (etapa atual e dados ja coletados).
+	// Ausente = lead novo. Nada e gravado: o simulador so devolve a proposta da IA.
+	Funnel *FunnelPromptState `json:"funnel"`
 }
 
 // SimulateView e a resposta do dry-run (C9.7): output + traco (valido, matchedRule, wouldRoute,
@@ -260,6 +266,8 @@ type SimulateView struct {
 	MatchedRule      *SimMatchedRule `json:"matchedRule"`
 	WouldRoute       *SimWouldRoute  `json:"wouldRoute"`
 	Usage            SimUsage        `json:"usage"`
+	ReplyDraft       string          `json:"replyDraft"`
+	Funnel           *FunnelProposal `json:"funnel"`
 }
 
 // SimMatchedRule e a regra que o motor da F8 casou (nil = nenhuma; caiu no default/unrouted).
@@ -318,6 +326,8 @@ type TriageOutput struct {
 	HandoffReason       string
 	HandoffSummary      string
 	ReplyDraft          string
+	// Funnel e a proposta de etapa/campos ja filtrada pelo funil do treinamento (nil sem funil).
+	Funnel *FunnelProposal
 }
 
 // triageOutputJSON e o shape cru da resposta do modelo (snake_case, C9.3). Ponteiros nos
@@ -336,6 +346,7 @@ type triageOutputJSON struct {
 	CloseRequested      bool                    `json:"close_requested"`
 	CloseReason         *string                 `json:"close_reason"`
 	ReplyDraft          *string                 `json:"reply_draft"`
+	Funnel              *funnelOutputJSON       `json:"funnel"`
 }
 
 // toTriageOutput normaliza o shape cru (ponteiros -> strings vazias) para o contrato Go.

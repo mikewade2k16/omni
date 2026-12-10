@@ -6,6 +6,9 @@
 // A credencial NUNCA volta crua: so o status mascarado {set,last4}.
 
 import type { OmniInstanceAccessPolicy, OmniInstanceCapabilities } from './instance-access-types'
+// Tipos do funil vivem em funnel-types.ts; reexportados para os imports existentes.
+import type { OmniFunnelConfig, OmniFunnelPromptState, OmniFunnelProposal } from './funnel-types'
+export type * from './funnel-types'
 export type {
   OmniInstanceAccessAdmin,
   OmniInstanceAccessPolicy,
@@ -295,6 +298,7 @@ export interface OmniAgentVersion {
   layers: unknown
   outputSchema: unknown
   mediaConfig: OmniMediaConfig
+  funnelConfig?: OmniFunnelConfig | Record<string, never> | null
   schemaVersion: string
   debounceMs: number
   maxContextMessages: number
@@ -485,6 +489,7 @@ export interface OmniAgentVersionInput {
   layers: unknown
   outputSchema?: unknown
   mediaConfig?: OmniMediaConfig
+  funnelConfig?: OmniFunnelConfig
   schemaVersion?: string
   debounceMs?: number
   maxContextMessages?: number
@@ -526,6 +531,8 @@ export interface OmniSimulateInput {
   versionId?: string
   messages: OmniSimMessage[]
   contact?: { name: string }
+  // Estado do funil da conversa de teste (etapa atual e dados ja coletados).
+  funnel?: OmniFunnelPromptState
 }
 
 export interface OmniSimMatchedRule {
@@ -555,13 +562,15 @@ export interface OmniSimulateResult {
   matchedRule: OmniSimMatchedRule | null
   wouldRoute: OmniSimWouldRoute | null
   usage: OmniSimUsage
+  replyDraft?: string
+  funnel?: OmniFunnelProposal | null
 }
 
 // Rotulo humano de cada provider (nunca cor/estado — so texto).
 export const OMNI_PROVIDER_LABEL: Record<OmniProvider, string> = {
-  meta_whatsapp_cloud: 'Meta WhatsApp Cloud (oficial)',
-  evolution: 'Evolution (nao-oficial)',
-  waha: 'WAHA (nao-oficial)',
+  meta_whatsapp_cloud: 'API oficial da Meta (WhatsApp Cloud)',
+  evolution: 'WhatsApp por QR (Evolution)',
+  waha: 'WhatsApp por QR (WAHA)',
   mock: 'Mock (teste, sem numero real)',
 }
 

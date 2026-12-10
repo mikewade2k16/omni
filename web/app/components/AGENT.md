@@ -171,6 +171,13 @@ Area cross-account de plataforma (so `platform_admin`), backed pela API real
 
 ### `dashboard`
 
+- `DashboardHeaderSearch.vue` — busca de navegacao (Ctrl/Cmd + K, ou o icone de lupa no header).
+  Lista paginas/modulos a partir de `useDashboardNav().searchEntries` (papel, modulo contratado,
+  `agencyOnly` e `hidden` ja aplicados; independe de o item estar no header/lateral). Ranking em
+  `utils/nav-search.ts` (sem acento, prefixo > inicio de palavra > trecho > subsequencia). Setas
+  navegam, Enter abre, Esc fecha. Montada so para usuario autenticado. Nao busca dados (clientes,
+  tarefas); so rotas do menu.
+
 - [DashboardHeader.vue](/c:/Users/Mike/Documents/Projects/fila-atendimento/web/app/components/dashboard/DashboardHeader.vue)
   Header autenticado com conta atual e acoes de sessao. Nao deve expor seletor global de loja; filtros de loja vivem dentro de cada workspace que precisa desse controle.
   Altura compacta fixa: o header usa padding vertical enxuto (`0.3rem`) e logo reduzida (`clamp(4.5rem, 8vw, 5.6rem)`) para ocupar pouca altura. A altura efetiva e ancorada pelo `min-height: 2.45rem` dos itens de nav. Sem efeito de hover/expansao.
@@ -677,13 +684,13 @@ Interacao-chave:
   preserva o draft e nao cria mensagem/conversa.
   **WAVE 4 — PERSISTENCIA + MEMORIA + ESCOPO (SPEC-F10, contrato D3/D4)**: conversas e mensagens agora
   PERSISTEM no banco (`calendar.chat*\_`), entao o historico NAO some no reload e a IA tem MEMORIA (o back
-carrega as ultimas N mensagens). `openConversation(id)`carrega as mensagens do banco (SUBSTITUI as
-locais) e adota o escopo salvo;`newConversation()`limpa e zera o id (o back cria a conversa no 1o`ask`, lazy — sem conversas vazias); `removeConversation(id)` soft-delete. I/O em
-[domain/calendar/calendar-chat-api.ts](/c:/Users/Mike/Documents/Projects/fila-atendimento/web/app/domain/calendar/calendar-chat-api.ts)
-(`fetchConversations`/`getConversation`/`createConversation`/`deleteConversation`/`fetchChatScope`+
-tipos`CalendarChatConversation`/`CalendarChatScope`; separado de calendar-api.ts p/ manter < 450
-linhas). SEGURANCA: o ACESSO (quais conversas/clientes o usuario ve) e resolvido SEMPRE server-side
-pela permissao (`resolveChatAccess`, nunca do body); conversa/cliente fora do visivel => 404. O escopo
+  carrega as ultimas N mensagens). `openConversation(id)`carrega as mensagens do banco (SUBSTITUI as
+  locais) e adota o escopo salvo;`newConversation()`limpa e zera o id (o back cria a conversa no 1o`ask`, lazy — sem conversas vazias); `removeConversation(id)` soft-delete. I/O em
+  [domain/calendar/calendar-chat-api.ts](/c:/Users/Mike/Documents/Projects/fila-atendimento/web/app/domain/calendar/calendar-chat-api.ts)
+  (`fetchConversations`/`getConversation`/`createConversation`/`deleteConversation`/`fetchChatScope`+
+  tipos`CalendarChatConversation`/`CalendarChatScope`; separado de calendar-api.ts p/ manter < 450
+  linhas). SEGURANCA: o ACESSO (quais conversas/clientes o usuario ve) e resolvido SEMPRE server-side
+  pela permissao (`resolveChatAccess`, nunca do body); conversa/cliente fora do visivel => 404. O escopo
 
   **MENSAGENS RICAS + PROPOSTAS DURÁVEIS (0194):** respostas podem carregar `calendarItems[]`
   (snapshot backend de eventos reais com horário, status, cliente e `media[]`) e são renderizadas por
@@ -695,7 +702,7 @@ pela permissao (`resolveChatAccess`, nunca do body); conversa/cliente fora do vi
   única): cada item tem `id`, `kind`, `fields`, `status` próprio e `action` (reservado p/ CRUD futuro).
   [CalendarChatMessage.vue] renderiza a LISTA com checkbox por item pendente (marcados por padrão), badge
   `Criado`/`Recusado` nos resolvidos, `×` para recusar um, e o rodapé `Recusar todas` + `Criar N
-  selecionadas`. O composable [useCalendarChat.ts] expõe `confirmSelectedProposals(msgId, ids[])` e chama,
+selecionadas`. O composable [useCalendarChat.ts] expõe `confirmSelectedProposals(msgId, ids[])` e chama,
   por item suportado, `POST .../proposals/{proposalId}/confirm` com `Idempotency-Key` deterministico; o front
   nao toca Calendar/Tasks stores e substitui a mensagem pelo snapshot autoritativo devolvido. Falha parcial
   nao aborta as demais. Recusa continua em `PATCH .../status`; aceite por PATCH e permitido apenas para a

@@ -23,6 +23,77 @@ credencial do cofre usada pelo Crow Assistant em `response_credential_id`, com
 nova versão publicada e versão anterior preservada para rollback. O agente
 permanece desabilitado até o teste operacional; nenhuma chave foi removida.
 
+## Envio de anexos, reenvio e fotos de perfil (2026-12-10, local, sem deploy)
+
+- **Destino sem telefone:** grupo (`@g.us`) e Instagram não têm `contact_phone`. O worker
+  aceita `ToPhone` ou `ToExternalID`; a Evolution recebe o JID do grupo em `number`. Antes,
+  todo envio a grupo pelo painel morria como `outbound: instancia ou destino ausente`.
+- **Falha nunca muda:** falha terminal grava `provider_error_code` (`no_instance`,
+  `no_destination`, código do provedor ou `send_failed`); o painel traduz em `failureReason`.
+- **Reenviar:** `POST /v1/omnichannel/conversations/{cid}/messages/{mid}/resend` (RBAC de
+  reply + escopo de compose; 404 fora do escopo). Só mensagem humana `FAILED` volta a
+  `PENDING` com job novo no outbox, na mesma transação; duplo clique gera um job. A mídia já
+  está em disco, não sobe de novo.
+- **Mídia pela Evolution:** a Evolution valida `media` com `isURL` exigindo TLD; a URL interna
+  assinada (`http://api:8080/...`) era recusada com 400 antes do download, e todo anexo do inbox
+  falhava (só texto saía). Com `MediaPrivate`, o adapter baixa a URL interna e envia o arquivo em
+  base64 no corpo JSON, gerado em streaming (`jsonWithBase64Field`), mantendo legenda e citação.
+  Regressão coberta por `TestSendMessage_PrivateMediaGoesAsBase64` e pela bateria
+  `qa-bot/omnichannel_send_battery.py`.
+- **Resposta citada pela Evolution:** `quoted` vai só com `key.id`, sem `message`. Assim a
+  Evolution busca a mensagem original no banco dela e cita com a key completa (`remoteJid`/`@lid`,
+  `fromMe`, `participant`). Com `message`, o Baileys monta `contextInfo` sem `participant` e o
+  WhatsApp descarta a citação em silêncio (a resposta chega solta). A bateria
+  `qa-bot/omnichannel_send_battery.py` (caso "resposta citada") confere o `contextInfo` gravado.
+- **Encaminhar mídia:** copia o arquivo já gravado (`SaveCopy` pela `media_storage_key`); antes
+  tentava baixar o endpoint autenticado do painel e falhava calado. Falhas vão para o log e o
+  motivo volta em `failureReason`.
+- **Recentes do Encaminhar:** como no WhatsApp, são as conversas para onde o próprio número enviou
+  por último (painel ou aparelho; IA não conta), não as que só recebem (grupo de promoção
+  silenciado/arquivado nunca entra). A conversa expõe `lastOwnOutboundAt` (subconsulta sobre
+  mensagens visíveis, respeita reset de histórico; índice parcial 0344) e
+  `GET /conversations?sort=ownOutbound&limit=N` lista só essas, por esse envio, sem paginação
+  (com `before` responde 400). Teste: `conversation_own_outbound_integration_test.go`.
+- **Fotos de perfil:** `avatar_refresher.go` consulta em lotes de 15 a cada 3 min as conversas
+  WhatsApp de instâncias ativas sem foto ou com consulta > 24 h (o CDN expira). Capacidade
+  opcional `channel.ProfilePictureProvider`; Evolution implementa
+  (`/chat/fetchProfilePictureUrl`). API oficial da Meta não expõe foto de contato: fica com
+  iniciais. Só leitura; nada é enviado ao contato. Migration 0343
+  (`conversations.contact_avatar_checked_at`).
+
+## Funil de leads (2026-12-10, local, sem deploy)
+
+Plano e decisões: `docs/omnichannel/QUALIFICACAO_LEADS_E_FUNIL.md`. Migration `0340`.
+
+- **Configuração**: `ai_agent_versions.funnel_config` (jsonb, `{}` = sem funil), salvo junto com a
+  configuração do agente (`PUT agents/{id}/configuration`). `funnel_config.go` normaliza
+  (`DisallowUnknownFields`, chaves `^[a-z0-9_]{1,40}$`, primeira etapa `open`, inatividade
+  apontando para etapa `lost`, limites 12 etapas / 60 dados / 15 por etapa / 30 objeções / 720 h).
+  `color` da etapa é opcional e só aceita chaves da paleta (`funnelColors`); é apenas visual.
+- **Prompt**: `appendFunnelInstructions` acrescenta "## 10. Funil de atendimento" (etapas, dados
+  a descobrir, estado atual do card, objeções) e o schema ganha `funnel{stage_key, stage_reason,
+  fields{value,evidence}}` só com funil ativo. A IA **propõe**; `toProposal` descarta etapa/campo
+  fora do treinamento (lista em `rejected`, mostrado no simulador).
+- **Aplicação** (`ApplyAIFunnel`, depois do commit da triagem, só no caminho nativo): trava o card
+  aberto do contato; cria na 1ª etapa se o contato nunca teve card; ignora card de outro agente;
+  mescla campos sem tocar nos de `source=user`; recusa mudança de etapa se `manual_at` > início
+  da execução (evento `ai_rejected`); etapa terminal encerra. Erro só gera warning: não derruba
+  a resposta da IA.
+- **Tabelas**: `messaging.lead_cards` (1 aberto por contato: índice único parcial; `revision` para
+  concorrência) e `messaging.lead_card_events` (append-only; ator ai/user/system).
+- **Rotas** (visibilidade igual à do inbox via `appendConversationVisibility`; ver =
+  `conversations.view`+grant view; escrever = `conversations.reply`+grant reply; outra conta = 404):
+  `GET funnels`, `GET funnels/{agentId}/board?status=open|closed|all&search=`,
+  `GET funnels/{agentId}/stats?days=`, `POST lead-cards` (iniciar/reiniciar manual),
+  `GET lead-cards/{id}`, `POST lead-cards/{id}/move` (`revision`; 409 `lead_card_conflict`),
+  `PATCH lead-cards/{id}/fields`, `POST lead-cards/{id}/notes`,
+  `GET conversations/{id}/lead-card`.
+- **Inatividade**: `StartFunnelInactivityScheduler` (10 min) encerra na etapa configurada quando a
+  última mensagem é NOSSA há mais de N horas e não houve ação manual recente. **Nunca envia
+  mensagem** (número pessoal do dono; ver plano). Não adicionar follow-up aqui.
+- **Testes**: `funnel_config_test.go` (unitário) e `funnel_integration_test.go` (schema real,
+  banco descartável): `scripts/dev/test-funnel-integration.sh`.
+
 ## Direção vigente — MVP de automação (2026-07-21)
 
 O recorte prioritário atual é
@@ -181,12 +252,25 @@ quando `aiStatus === "human"` e esconde o "Assumir" nesse caso.
 - Coberto por `store_resume_ai_integration_test.go` (falha sem cada correcao).
 - `TestTakeConversationE5` ja falhava: o schema minimo dele nao tem `messaging.ai_reply_drafts`.
 
-### PENDENTE — realtime por usuário (decidido em 2026-12-09)
+### Realtime por usuário (implementado em 2026-12-09)
 
-O canal atual é account-wide e só carrega um sinal opaco (`omnichannel.invalidate`); o front relê
-conversas em segundo plano. Está decidido migrar para eventos com conteúdo entregues **por usuário**,
-sem etapa intermediária. Plano, riscos e testes obrigatórios: `docs/omnichannel/REALTIME_POR_USUARIO.md`.
-Ao mexer neste módulo, lembrar o responsável de que a migração está pendente.
+O inbox recebe a mensagem e a conversa prontas pelo socket, só para quem pode vê-las; o front
+aplica sem refetch. A projeção é `realtime_projection.go`, que **reusa** `GetVisibleConversation`/
+`GetVisibleMessage`: qualquer mudança de regra de visibilidade no REST vale automaticamente para
+o socket. Não duplicar a regra em outro lugar. Novo evento de domínio deve publicar
+`message.updated`/`conversation.updated` só com ids (`messageChangedEvent`), depois do commit.
+Desenho, custos, limites, chave de emergência e alertas: `docs/omnichannel/REALTIME_POR_USUARIO.md`.
+
+### Saúde do módulo para a observabilidade (2026-12-09)
+
+- `health.go` (`Service.HealthSnapshot`): retrato agregado de IA, WhatsApp e fila, gravado a cada
+  60 s pelo coletor `platform/app/omnichannel_health.go` em `obs.system_samples` (`source='omnichannel'`).
+  Só contagens e ids, nada de conteúdo. Toda consulta nova ali tem de ser agregada e usar índice
+  (0337 criou `ai_runs(created_at)` e o parcial de conversas `ai_active`).
+- `store_connection_state.go`: `messaging.whatsapp_instance_connection_state` é o último estado de
+  conexão observado (webhook de conexão + checagem de status do painel). Escreve só quando muda ou
+  a cada 60 s. É o que permite alertar "número desconectado com usuários com acesso" sem chamar o
+  provider.
 
 ### Reacoes — evento canonico (2026-12-09)
 
@@ -196,8 +280,8 @@ Ao mexer neste módulo, lembrar o responsável de que a migração está pendent
   tem uma reacao por mensagem, emoji vazio remove, evento mais antigo que o gravado e ignorado.
   Eco do painel e do aparelho compartilham o ator `wa:self` (idempotente).
 - `POST .../reaction` responde 204, envia ao provider e grava no banco; ambos publicam
-  `message_changed`. Reacao nao cria mensagem nem conversa. Meta Cloud/WAHA: so falta o adapter
-  traduzir para `ReactionUpdate`.
+  `message_changed`. Reacao nao cria mensagem nem conversa. Meta Cloud ja traduz (inbound
+  `reaction` e `SendReaction`); WAHA: so falta o adapter traduzir para `ReactionUpdate`.
 - Teste de banco: `OMNI_REACTION_TEST_DATABASE_URL` (roda em transacao revertida).
 
 ### Canais e CRM
@@ -210,6 +294,81 @@ Ao mexer neste módulo, lembrar o responsável de que a migração está pendent
 - `contact_identities`, `contact_touchpoints` e `contact_notes` são autoritativos.
 - Cliente existente vem de regra/CRM/ERP, nunca de inferência livre do modelo.
 - Landing page, campanha, anúncio e UTMs entram como touchpoints persistidos pelo Go.
+
+### Troca de API: Evolution ⇄ API oficial da Meta (migration 0341, 2026-12-10)
+
+Um número (instância lógica) troca de provider sem perder conversas, contatos, funil nem regras.
+
+- **Identidade estável:** o `wa_id` da Meta vira o JID `<dígitos>@s.whatsapp.net`
+  (`meta_whatsapp.ContactJID`), o mesmo da Evolution. No ingest, `instance_scope_key` é
+  normalizado para o `instance_name` (o evento Meta chega com o `phone_number_id`). Resultado:
+  a mesma conversa continua depois da troca (coberto pelo teste de integração).
+- **Credenciais estacionadas:** `messaging.whatsapp_instance_provider_credentials`
+  (PK account+instância+provider). A credencial ativa continua em
+  `whatsapp_instances.credentials_ciphertext`; a de cada provider inativo fica guardada aqui.
+  `SwitchInstanceProvider` (uma transação, `FOR UPDATE`) estaciona a atual, restaura a do
+  destino, exige `expectedProvider` igual ao atual (senão 409 `provider_changed`) e audita
+  `WHATSAPP_INSTANCE_PROVIDER_CHANGED`. Meta sem config salva → 409 `provider_not_configured`.
+- **Config Meta:** `SaveMetaCloudConfig` sempre estaciona; só troca a ativa se o número já está
+  na Meta. Segredos em branco mantêm os atuais; verify token em branco é gerado e devolvido uma
+  única vez (`generatedVerifyToken`). Ids precisam ser numéricos. Audita `..._CLOUD_CONFIGURED`.
+- `SetInstanceCredentials` (campo de credencial da Evolution) recusa instância Meta, para não
+  sobrescrever o token.
+- **Rotas** (`http_whatsapp_cloud.go`, gestão de número): `GET|PUT .../instances/{id}/meta-cloud`,
+  `POST .../meta-cloud/check` (saúde do número na Graph), `/register` (PIN de 6 dígitos),
+  `/subscribe` (assina o app na WABA; com `OMNI_PUBLIC_WEBHOOK_BASE_URL` https usa
+  `override_callback_uri`), `POST .../instances/{id}/provider` e os templates GET/sync.
+  Erros da Graph voltam como 502 com código seguro `meta_<code>` + dica em português; o texto
+  da Meta nunca é repassado.
+- **Inbox:** `GET /conversations/{id}/channel-state` (provider, capacidades, janela 24 h) e
+  `GET /conversations/{id}/templates` (só APPROVED, corpo e nº de variáveis).
+- **Templates:** gravados como `TEXT` + `metadata.whatsappTemplate` (o check do banco só aceita
+  TEXT/IMAGE/AUDIO/VIDEO/DOCUMENT); o worker os despacha como `TEMPLATE`.
+- **Mídia de saída na Meta:** URL interna assinada → `MediaPrivate` → o adapter baixa e sobe em
+  `/{phone}/media` (limite 100 MB). Não precisa de URL pública.
+- **Falhas:** `MarkMessageFailed` grava `provider_error_code` (`window_closed`,
+  `template_not_approved`, `meta_<code>`). Códigos de bloqueio (368, 131031, 131048, 131047,
+  131030, 190) não são re-tentados. O front mostra o motivo em português na bolha.
+- **Inbound rico:** sticker, localização, contatos, respostas de botão/lista, reação e anúncio
+  click-to-WhatsApp (touchpoint `ad_click` com `source_ref`, `campaign_id`, `metadata`).
+  Tipo desconhecido vira texto avisando, nunca some.
+- **Sessão:** `meta_whatsapp.SessionManager` usa a saúde do número com cache de 60 s; falha da
+  Graph aparece como desconectado, nunca como erro 500. `Logout` não desregistra o número.
+- **Saúde:** `HealthSnapshot.cloud` alimenta as regras `omni_cloud_*` da observabilidade.
+- **Verificador de número (migration 0342):** `cloud_health_checker.go` roda 1 min após subir e
+  a cada 15 min em cada instância ativa na Meta. Consulta a Graph (timeout 20 s) e grava em
+  `messaging.whatsapp_cloud_number_health` (`store_cloud_number_health.go`). Em falha, a última
+  qualidade conhecida é mantida e `failing_since` é marcado. Quando a qualidade muda,
+  `previous_quality` é registrada. O resultado também atualiza a conexão da instância
+  (`NumberHealth.Connected()`: status vazio ou CONNECTED).
+- **Sinais para alertas:**
+  - `cloud.numberIssues`: verificação na última hora, com qualidade YELLOW/RED, status fora de
+    CONNECTED ou falha há 30 min ou mais.
+  - `cloud.webhookSilent`: 3 ou mais envios em SENT entre 10 min e 2 h atrás, sem nenhum webhook
+    Meta recebido depois do primeiro deles. A janela começa na última troca de provider, para a
+    troca não gerar alerta falso.
+- **0342 corrige o check de `webhook_events.delivery`:** o check antigo rejeitava os códigos
+  minúsculos `meta_<code>`, e o status FAILED da Meta não era gravado.
+- **Verificação do webhook (`inbound_verify.go`):**
+  - Corpo com mais de um `phone_number_id` só é aceito se a assinatura vale para a credencial
+    de cada número (`WebhookInstanceKeysResolver`).
+  - O desafio GET compara o verify token com as credenciais estacionadas da conta, então
+    funciona antes da troca e com vários números.
+  - Limitação: POST de um número que ainda está na Evolution volta 401. Os eventos só são
+    aceitos depois da troca.
+- **Ações síncronas (reação, apagar para todos):** `resolveActionCredentials` usa a credencial do
+  número da conversa (`instance_scope_key`). Antes, pegava a primeira instância ativa do provider,
+  o que dava errado com dois números na Meta. Se não achar, cai na credencial geral. Coberto pelo
+  passo 3b da integração.
+- A mídia inbound já usa a instância exata (`GetMediaFetchData` faz join por `m.instance_id`).
+  `MediaService.rehydrate` não tem chamador: é código morto anterior a esta mudança, e foi
+  mantido.
+- **Testes:** `cloud_extra_test.go` (adapter) e `TestCloudProviderSwitchIntegration`
+  (`scripts/dev/test-cloud-integration.sh`, banco descartável `omni_cloud_test_*`). A integração
+  cobre o desafio antes da troca, corpo misto, FAILED `meta_131047`, qualidade YELLOW→RED e
+  webhook silencioso com a exclusão pós-troca.
+- Webhook local exige túnel https + `OMNI_PUBLIC_WEBHOOK_BASE_URL`; sem isso a UI mostra a URL
+  e avisa. Ver `docs/omnichannel/RELATORIO_API_OFICIAL_E_UX.md`.
 
 ### Ownership n8n — não cruzar módulos
 
@@ -224,8 +383,9 @@ remover ou aplicar regras do omnichannel a ids de outro módulo.
 - Entregue: schema, inbox, contatos/identidades/touchpoints, mídia privada, realtime,
   outbox/FIFO, FSM, filas/routing, adapter mock/Evolution, agente versionado, auditoria de
   custo, executor n8n e multi-turno inicial.
-- E7/E8 code-complete local: adapters Meta Cloud/Instagram, templates/janela, moderação e painel;
-  smoke/cutover com credenciais reais ainda pendente.
+- E7/E8 code-complete local: adapters Meta Cloud/Instagram, templates/janela, moderação e painel.
+  Troca de provider por número, PIN, webhook e saúde prontos local (0341); smoke com número
+  de teste da Meta pendente com o dono.
 - E9/E10 ficam pausadas enquanto o MVP de automação WhatsApp é validado. Comentários/menções
   nunca publicam sem aprovação humana e todas as ações continuam na outbox Go.
 
@@ -899,6 +1059,33 @@ Registrados também em `docs/LEGADO.md`.
   sinalizar mudança, mas o boundary publica somente `omnichannel.invalidate` com
   `{eventId, reason, occurredAt}`. Nenhum shape de mensagem, `correlationId`, ID de domínio ou mídia
   atravessa o WS. Auditoria permanece `MESSAGE_OUTBOUND_QUEUED|SENT|FAILED`.
+
+### Mídia grande — upload direto, URL assinada e download em streaming (2026-12-09)
+
+Vídeos de 60–75 MB falhavam nas duas pontas: o envio pelo painel estourava o corte de 90 MB do
+corpo JSON (base64 infla ~33%) e virava "Body invalido"; a mídia que chegava do celular parava
+no teto fixo de 60 MiB do adapter Evolution. Além disso, o worker passava à Evolution o
+`media_url` (endpoint autenticado do painel), que ela não consegue baixar.
+
+- **Upload multipart** (`http_send_upload.go`): `POST /conversations/{id}/messages` com
+  `multipart/form-data` = parte `payload` (JSON do `SendMessageInput`, sem `mediaUrl`) **seguida**
+  de `file`. O arquivo vai em streaming para `{raiz}/.uploads/{conta}/` com teto
+  `max_upload_mb` (estouro → **413**), **antes** da transação de envio; `SaveUpload` move para o
+  storage definitivo e o spool é apagado ao fim. Só esta rota estende o `ReadTimeout` global
+  (15s → 30 min) via `http.ResponseController`. O JSON com data URL continua aceito; estouro do
+  corpo JSON agora responde **413**, não 400. O front (`useOmnichannelInboxOutboundPipeline`)
+  envia todo anexo por multipart.
+- **Documento aceita qualquer tipo da allowlist** (vídeo/foto como arquivo, igual ao WhatsApp);
+  IMAGE/VIDEO/AUDIO continuam exigindo o tipo da categoria. Allowlist ganhou zip/rar/7z/ppt(x)/
+  rtf/odt/ods/octet-stream (sempre servidos com `nosniff`).
+- **Saída para o provider** (`outbound_media_gateway.go`): com `media_storage_key`, o worker
+  entrega `OMNI_INTERNAL_API_BASE_URL/v1/runtime/omnichannel/outbound-media/{messageId}?token=`
+  (token secretbox, 15 min, preso a conta + mensagem de saída). Sem token válido → 401. Meta
+  Cloud precisaria de URL pública: continua pendente.
+- **Entrada da Evolution** (`channel/evolution/media_stream.go`): `getBase64FromMediaMessage` é
+  lido em streaming (base64 decodificada direto para arquivo temporário, removido no `Close`);
+  teto do adapter 1 GiB, efetivo = `max_upload_mb` da conta. O "Tentar novamente" usa o mesmo
+  teto (antes, 60 MiB fixos). Chamadas de mídia à Evolution têm timeout de 10 min.
 
 ### Wiring pendente (F6) — a fazer no `module.go`/`app.go` (a F6 não os edita)
 

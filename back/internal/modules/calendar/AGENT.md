@@ -815,3 +815,11 @@ Serviço local Whisper ativo/healthy e rota de transcrição configurada foram c
 sem expor URL/env/credencial. Teste de áudio sintético cobre providerlocal/chavevazia
 e revogação antes/depois; microfone do usuário e comparação visual não executados.
 Não trocar modelo/baixar pesos ou ativar configuração de conta para corrigir áudio.
+
+## Saúde da IA (alerta `ai_down`, 2026-12-09)
+
+`postChatAsk`, `postTranscription`, o dispatch do plano e o callback `ApplyPlanResult` registram
+o resultado em `platform/aihealth` (fontes `calendar_chat`, `calendar_transcribe`,
+`calendar_plan`). `aiError` do n8n conta como falha; cancelamento do chamador não conta. Só
+contagem e horário em memória, nunca prompt, resposta ou chave. Regra em
+`observability/alerts_rules_ai.go`.

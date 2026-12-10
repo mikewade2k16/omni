@@ -6,6 +6,7 @@ import ConfigNumberAccess from '~/components/omnichannel/config/ConfigNumberAcce
 import ConfigNumberCredentials from '~/components/omnichannel/config/ConfigNumberCredentials.vue'
 import ConfigNumberCapabilities from '~/components/omnichannel/config/ConfigNumberCapabilities.vue'
 import ConfigNumberConnection from '~/components/omnichannel/config/ConfigNumberConnection.vue'
+import ConfigNumberCloud from '~/components/omnichannel/config/ConfigNumberCloud.vue'
 import {
   canResetInstanceHistory,
   useOmnichannelScopeInvalidation,
@@ -67,6 +68,8 @@ const credentialLabel = computed(() =>
   props.instance.hasEvolutionApiKey ? 'credencial configurada' : 'sem credencial própria',
 )
 
+const isCloud = computed(() => props.instance.provider === 'meta_whatsapp_cloud')
+
 const canResetHistory = computed(() => canResetInstanceHistory(props.instance))
 const historyResetting = computed(() => isResettingInstance(props.instance.id))
 const historyRiskTitleId = computed(() => `history-risk-title-${props.instance.id}`)
@@ -122,19 +125,54 @@ async function resetVisibleHistory(): Promise<void> {
 
 <template>
   <div class="cfg-card">
-    <section class="cfg-card__connection">
+    <section v-if="isCloud" class="cfg-card__connection">
       <div class="cfg-card__section-head">
         <div>
-          <strong>Conexão do WhatsApp</strong>
-          <span>Use o celular para parear ou conferir a sessão.</span>
+          <strong>API oficial da Meta</strong>
+          <span>Este número envia e recebe pela API oficial do WhatsApp.</span>
         </div>
       </div>
-      <ConfigNumberConnection
-        :instance-name="instance.instanceName"
+      <ConfigNumberCloud
+        :instance-id="instance.id"
+        :provider="instance.provider"
         :disabled="disabled"
-        @provider-resolved="resolvedProvider = $event"
+        @changed="emit('changed')"
       />
     </section>
+
+    <template v-else>
+      <section class="cfg-card__connection">
+        <div class="cfg-card__section-head">
+          <div>
+            <strong>Conexão do WhatsApp</strong>
+            <span>Use o celular para parear ou conferir a sessão.</span>
+          </div>
+        </div>
+        <ConfigNumberConnection
+          :instance-name="instance.instanceName"
+          :disabled="disabled"
+          @provider-resolved="resolvedProvider = $event"
+        />
+      </section>
+
+      <details class="cfg-card__details">
+        <summary>
+          <span>
+            <strong>API oficial da Meta</strong>
+            <small>prepare aqui e troque com um clique, sem perder as conversas</small>
+          </span>
+          <span class="material-icons-round" aria-hidden="true">expand_more</span>
+        </summary>
+        <div class="cfg-card__details-body">
+          <ConfigNumberCloud
+            :instance-id="instance.id"
+            :provider="instance.provider"
+            :disabled="disabled"
+            @changed="emit('changed')"
+          />
+        </div>
+      </details>
+    </template>
 
     <details class="cfg-card__details">
       <summary>
@@ -188,6 +226,7 @@ async function resetVisibleHistory(): Promise<void> {
           </summary>
           <div class="cfg-card__subdetails-body cfg-card__technical">
             <ConfigNumberCredentials
+              v-if="!isCloud"
               :instance-name="instance.instanceName"
               :initial-set="instance.hasEvolutionApiKey"
               :disabled="disabled"

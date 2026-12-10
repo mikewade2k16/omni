@@ -158,27 +158,20 @@ export function useOmnichannelInboxScroll(options: {
     });
   }
 
-  function restoreConversationScrollState(conversationId: string) {
+  type ConversationScrollSnapshot = NonNullable<ReturnType<typeof conversationScrollStateById.get>>;
+
+  // Volta exatamente para onde a pessoa estava lendo: a mesma mensagem no mesmo ponto da tela.
+  // false quando a mensagem de referencia nao esta carregada (ai a abertura usa o padrao).
+  function restoreReadingPosition(snapshot: ConversationScrollSnapshot) {
     const container = options.chatBodyRef.value;
-    const snapshot = conversationScrollStateById.get(conversationId);
-    if (!container || !snapshot) {
+    if (!container || snapshot.nearBottom || !snapshot.anchorMessageId) {
       return false;
     }
-
-    if (snapshot.nearBottom) {
-      scrollToBottom();
-      return true;
+    const anchorRow = document.getElementById(options.messageRowId(snapshot.anchorMessageId));
+    if (!(anchorRow instanceof HTMLElement)) {
+      return false;
     }
-
-    if (snapshot.anchorMessageId) {
-      const anchorRow = document.getElementById(options.messageRowId(snapshot.anchorMessageId));
-      if (anchorRow instanceof HTMLElement) {
-        container.scrollTop = Math.max(anchorRow.offsetTop - snapshot.anchorOffsetTop, 0);
-        return true;
-      }
-    }
-
-    container.scrollTop = Math.max(snapshot.scrollTop, 0);
+    container.scrollTop = Math.max(anchorRow.offsetTop - snapshot.anchorOffsetTop, 0);
     return true;
   }
 
@@ -321,7 +314,7 @@ export function useOmnichannelInboxScroll(options: {
     frame = requestAnimationFrame(tick);
   }
 
-  async function positionConversationOnOpen(conversationId: string) {
+  async function positionConversationOnOpen(conversationId: string, saved: ConversationScrollSnapshot | null = null) {
     await nextTick();
 
     const container = options.chatBodyRef.value;
@@ -329,7 +322,20 @@ export function useOmnichannelInboxScroll(options: {
       return;
     }
 
-    // Como no WhatsApp Web: abre na primeira mensagem nao lida; sem nao lidas, no fim.
+    // Voltando para uma conversa em que a pessoa estava lendo mais acima: continua dali
+    // (mensagens novas ficam abaixo, com o botao "ir para as ultimas").
+    if (saved && restoreReadingPosition(saved)) {
+      settleOnOpen(conversationId, () => {
+        restoreReadingPosition(saved);
+      });
+      captureConversationScrollState(conversationId);
+      refreshScrollAffordances();
+      scheduleStickyDateRefresh();
+      return;
+    }
+
+    // Primeira abertura ou estava no fim: como no WhatsApp Web, abre na primeira nao lida;
+    // sem nao lidas, no fim.
     const unreadId = options.firstUnreadMessageId.value;
     const applyTarget = () => {
       const anchor = unreadId
@@ -357,6 +363,9 @@ export function useOmnichannelInboxScroll(options: {
   async function selectConversation(conversationId: string) {
     stopSettling?.();
     captureConversationScrollState();
+    // Le a posicao salva ANTES de trocar: durante o carregamento o navegador pode disparar
+    // rolagem na conversa nova e sobrescrever o que estava guardado dela.
+    const saved = conversationScrollStateById.get(conversationId) ?? null;
     options.activeConversationId.value = conversationId;
     options.draft.value = "";
     options.replyTarget.value = null;
@@ -367,7 +376,7 @@ export function useOmnichannelInboxScroll(options: {
 
     await options.loadConversationMessages(conversationId);
     void options.loadGroupParticipants(conversationId);
-    await positionConversationOnOpen(conversationId);
+    await positionConversationOnOpen(conversationId, saved);
   }
 
   // Mensagem nova na conversa aberta: acompanha se estava no fim, senao so mostra o botao.

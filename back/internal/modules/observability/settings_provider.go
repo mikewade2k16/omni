@@ -20,9 +20,10 @@ type effectiveSettings struct {
 	Alerts AlertSettings
 	Email  EmailSettings
 	Weekly WeeklySettings
+	VPS    VPSReportSettings
 }
 
-// settingsProvider lê as três chaves e guarda o resultado por 60 s. Valor gravado
+// settingsProvider lê as chaves e guarda o resultado por 60 s. Valor gravado
 // inválido (editado à mão no banco) cai no padrão daquela chave.
 type settingsProvider struct {
 	src settingsSource
@@ -67,7 +68,7 @@ func (p *settingsProvider) Invalidate() {
 // Peek devolve a última leitura sem consultar o banco (padrão se ainda não leu).
 func (p *settingsProvider) Peek() effectiveSettings {
 	if p == nil {
-		return effectiveSettings{Alerts: effectiveAlerts(defaultAlertSettings(AlertConfig{})), Email: defaultEmailSettings(), Weekly: defaultWeeklySettings()}
+		return effectiveSettings{Alerts: effectiveAlerts(defaultAlertSettings(AlertConfig{})), Email: defaultEmailSettings(), Weekly: defaultWeeklySettings(), VPS: defaultVPSReportSettings()}
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -82,6 +83,7 @@ func (p *settingsProvider) defaults() effectiveSettings {
 		Alerts: effectiveAlerts(defaultAlertSettings(p.env)),
 		Email:  defaultEmailSettings(),
 		Weekly: defaultWeeklySettings(),
+		VPS:    defaultVPSReportSettings(),
 	}
 }
 
@@ -109,6 +111,14 @@ func (p *settingsProvider) load(ctx context.Context) (effectiveSettings, error) 
 	} else if found {
 		if clean, errs := validateWeeklySettings(weekly); len(errs) == 0 {
 			out.Weekly = clean
+		}
+	}
+	vps := defaultVPSReportSettings()
+	if found, err := p.read(ctx, settingsKeyVPS, &vps); err != nil {
+		return out, err
+	} else if found {
+		if clean, errs := validateVPSReportSettings(vps); len(errs) == 0 {
+			out.VPS = clean
 		}
 	}
 	return out, nil

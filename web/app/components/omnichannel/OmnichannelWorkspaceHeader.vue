@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import AppSelectField from '~/components/ui/AppSelectField.vue'
+import OmnichannelModuleTabs from '~/components/omnichannel/OmnichannelModuleTabs.vue'
 import { useOmnichannelGlobalAI } from '~/composables/omnichannel/useOmnichannelGlobalAI'
 import LegacyMarker from '~/components/admin/LegacyMarker.vue'
 import { whatsappProviderLabel } from '~/domain/omnichannel/connection-state'
@@ -37,31 +38,12 @@ const emit = defineEmits<{
 const { loading, saving, error, enabled, ready, canManageAutomation, canConfigure, toggle } =
   useOmnichannelGlobalAI()
 
-const workspaceLink = computed(() =>
-  props.mode === 'inbox'
-    ? { label: 'Automação IA', to: '/omnichannel/automacao', icon: 'i-lucide-bot' }
-    : { label: 'Ver Omnichannel', to: '/omnichannel', icon: 'i-lucide-messages-square' },
-)
 const configLabel = computed(() =>
   props.mode === 'inbox' ? 'Configurar' : 'Configurar atendimento',
 )
-const menuItems = computed(() => {
-  const items: Array<Record<string, unknown>> = []
-  if (canManageAutomation.value) {
-    items.push({
-      label: workspaceLink.value.label,
-      icon: workspaceLink.value.icon,
-      to: workspaceLink.value.to,
-    })
-  }
-  items.push({
-    label: configLabel.value,
-    icon: 'i-lucide-settings-2',
-    onSelect: () => emit('configure'),
-  })
-  return [items]
-})
 const isMock = computed(() => props.provider === 'mock')
+// API oficial nao tem QR: sem conexao, o atalho leva a configuracao do numero (token/webhook).
+const isCloud = computed(() => props.provider === 'meta_whatsapp_cloud')
 const providerLabel = computed(() => whatsappProviderLabel(props.provider))
 const displayTitle = computed(() => (isMock.value ? 'Conexão de teste' : props.title))
 const displayDescription = computed(() =>
@@ -72,6 +54,7 @@ const displayColor = computed(() => (isMock.value ? 'warning' : props.color))
 
 <template>
   <div v-if="visible" class="omnichannel-workspace-header">
+    <OmnichannelModuleTabs />
     <div
       class="omnichannel-workspace-header__connection"
       :class="`omnichannel-workspace-header__connection--${displayColor}`"
@@ -88,9 +71,9 @@ const displayColor = computed(() => (isMock.value ? 'warning' : props.color))
         size="xs"
         color="primary"
         variant="soft"
-        @click="emit('connect')"
+        @click="isCloud ? emit('configure') : emit('connect')"
       >
-        Conectar
+        {{ isCloud ? 'Revisar' : 'Conectar' }}
       </UButton>
     </div>
 
@@ -127,16 +110,15 @@ const displayColor = computed(() => (isMock.value ? 'warning' : props.color))
         </span>
       </div>
 
-      <UDropdownMenu :items="menuItems" :content="{ side: 'bottom', align: 'end', sideOffset: 6 }">
-        <UButton
-          size="sm"
-          color="neutral"
-          variant="ghost"
-          icon="i-lucide-ellipsis"
-          aria-label="Opções do atendimento"
-          title="Opções"
-        />
-      </UDropdownMenu>
+      <!-- Unica acao do antigo menu "...": botao direto (1 clique em vez de 2). -->
+      <UButton
+        size="sm"
+        color="neutral"
+        variant="ghost"
+        icon="i-lucide-settings-2"
+        :label="configLabel"
+        @click="emit('configure')"
+      />
     </div>
   </div>
 </template>

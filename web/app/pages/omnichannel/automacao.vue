@@ -1,14 +1,9 @@
 <script setup lang="ts">
-import OmnichannelAutomationMvp from "~/components/omnichannel/automation/OmnichannelAutomationMvp.vue";
-
-definePageMeta({
-  layout: "dashboard",
-  workspaceId: "omnichannel",
-});
+// Link antigo: a automacao agora e uma visao da pagina do inbox (troca sem recarregar).
+definePageMeta({ layout: 'dashboard', workspaceId: 'omnichannel' })
+await navigateTo({ path: '/omnichannel', query: { view: 'automacao' } }, { replace: true })
 </script>
 
 <template>
-  <div class="page-workspace">
-    <OmnichannelAutomationMvp />
-  </div>
+  <div />
 </template>

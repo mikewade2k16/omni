@@ -82,6 +82,9 @@ func (s *Service) ListConversations(ctx context.Context, accountID string, calle
 	if hasMore {
 		rows = rows[:normalized.Limit]
 	}
+	if normalized.Sort != "" {
+		hasMore = false // ordenacao sem cursor: a resposta e a lista inteira pedida
+	}
 	if s.groupMetadataResolver != nil {
 		for i := range rows {
 			if !isWhatsAppGroupExternalID(rows[i].ExternalID) {
@@ -134,6 +137,13 @@ func normalizeConversationFilter(f ConversationPageFilter) (ConversationPageFilt
 		if strings.TrimSpace(id) != "" && !omnichannelUUIDPattern.MatchString(strings.TrimSpace(id)) {
 			return ConversationPageFilter{}, ErrInvalidBody
 		}
+	}
+	f.Sort = strings.TrimSpace(f.Sort)
+	if f.Sort != "" && f.Sort != ConversationSortOwnOutbound {
+		return ConversationPageFilter{}, ErrInvalidBody
+	}
+	if f.Sort != "" && strings.TrimSpace(f.BeforeCursor) != "" {
+		return ConversationPageFilter{}, ErrInvalidBody // essa ordenacao nao pagina
 	}
 	f.InstanceID = strings.TrimSpace(f.InstanceID)
 	f.QueueID = strings.TrimSpace(f.QueueID)
@@ -206,6 +216,7 @@ func conversationView(row conversationRow) (ConversationView, error) {
 		UpdatedAt:           row.UpdatedAt,
 		LastMessageAt:       row.LastMessageAt,
 		LastMessage:         lastMessage,
+		LastOwnOutboundAt:   row.LastOwnOutboundAt,
 	}, nil
 }
 

@@ -33,26 +33,31 @@ fi
 # send_alert <chave> <mensagem> — respeita cooldown por chave; envia p/ todos os
 # canais configurados; sempre ecoa no stdout (vira log do cron se redirecionado).
 send_alert() {
-  local key="$1" msg="$2" stamp now last
+  local key="$1" msg="$2" stamp now last delivered=0
   stamp="$STATE_DIR/$key.last"
   now=$(date +%s)
   if [ -f "$stamp" ]; then
     last=$(cat "$stamp" 2>/dev/null || echo 0)
     [ $((now - last)) -lt "$ALERT_COOLDOWN_SECONDS" ] && return 0
   fi
-  echo "$now" > "$stamp"
   echo "[ALERTA][$HOST_LABEL][$key] $msg"
   if [ -n "${ALERT_TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${ALERT_TELEGRAM_CHAT_ID:-}" ]; then
-    curl -sS -m 10 -o /dev/null \
+    curl -fsS -m 10 -o /dev/null \
       "https://api.telegram.org/bot${ALERT_TELEGRAM_BOT_TOKEN}/sendMessage" \
       --data-urlencode "chat_id=${ALERT_TELEGRAM_CHAT_ID}" \
       --data-urlencode "text=[Omni VPS ${HOST_LABEL}] ${msg}" \
-      || echo "[erro] falha ao enviar alerta telegram (${key})"
+      && delivered=1 || echo "[erro] falha ao enviar alerta telegram (${key})"
   fi
   if [ -n "${ALERT_NTFY_URL:-}" ]; then
-    curl -sS -m 10 -o /dev/null -H "Title: Omni VPS ${HOST_LABEL}" \
+    curl -fsS -m 10 -o /dev/null -H "Title: Omni VPS ${HOST_LABEL}" \
       -d "${msg}" "$ALERT_NTFY_URL" \
-      || echo "[erro] falha ao enviar alerta ntfy (${key})"
+      && delivered=1 || echo "[erro] falha ao enviar alerta ntfy (${key})"
+  fi
+  # Falha de entrega/ausencia de canal nao pode silenciar o incidente por uma hora.
+  if [ "$delivered" = "1" ]; then
+    echo "$now" > "$stamp"
+  else
+    echo "[erro] alerta ${key} sem entrega confirmada; nova tentativa no proximo ciclo"
   fi
 }
 
@@ -77,6 +82,17 @@ if [ "$(awk -v l="$load1" -v m="$load_max" 'BEGIN {print (l>m) ? 1 : 0}')" = "1"
 fi
 
 # 4) Containers unhealthy (inclui a api quando o /healthz devolve 503)
+if ! docker info >/dev/null 2>&1; then
+  send_alert docker "Docker indisponivel; nao foi possivel verificar containers."
+fi
+
+# Parados tambem precisam de visibilidade. A classificacao manual e a recuperacao
+# ficam no watchdog; este fallback apenas avisa, nunca inicia containers.
+stopped=$(docker ps -a --filter status=exited --filter status=dead --format '{{.Names}}' 2>/dev/null | paste -sd' ' -)
+if [ -n "${stopped:-}" ]; then
+  send_alert stopped "Containers parados (confirmar manutencao/jobs no watchdog): ${stopped}"
+fi
+
 unhealthy=$(docker ps --filter health=unhealthy --format '{{.Names}}' 2>/dev/null | paste -sd' ' -)
 if [ -n "${unhealthy:-}" ]; then
   send_alert unhealthy "Containers unhealthy: ${unhealthy}"

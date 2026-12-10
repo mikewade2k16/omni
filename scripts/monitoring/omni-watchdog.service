@@ -1,0 +1,22 @@
+[Unit]
+Description=Omni VPS container and HTTPS watchdog
+After=network-online.target docker.service
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/omni-monitoring
+EnvironmentFile=/etc/omni-monitoring/alerts.env
+# Sem --apply inicialmente: validar inventario/canais antes de habilitar recuperacao.
+ExecStart=/usr/bin/python3 /opt/omni-monitoring/watchdog.py --config /etc/omni-monitoring/watchdog.json --state-dir /var/lib/omni-watchdog
+Restart=on-failure
+RestartSec=15
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

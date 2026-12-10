@@ -330,7 +330,7 @@ func openFindingCounts(findings []securityFinding) map[string]int {
 }
 
 var areaTab = map[string]string{
-	"api": "endpoints", "database": "db", "containers": "system", "pages": "pages", "workers": "system", "security": "security", "deploy": "deploys",
+	"api": "endpoints", "database": "db", "containers": "system", "pages": "pages", "workers": "system", "security": "security", "deploy": "deploys", "omnichannel": "omnichannel",
 }
 
 func buildIssues(in healthInputs) []healthIssue {

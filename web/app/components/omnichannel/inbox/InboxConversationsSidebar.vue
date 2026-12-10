@@ -13,6 +13,7 @@ import type { Contact, Conversation, MessageType, WhatsAppInstanceRecord } from 
 import type { InboxSelectOption } from "./types";
 import type { CRMContact } from "~/composables/omnichannel/useOmnichannelCRM";
 import { resolveAvatarSource } from "~/composables/omnichannel/useAvatarProxy";
+import { countDistinctInstances, formatListTime, isPhoneOnlyName } from "~/domain/omnichannel/inbox-list";
 import type {
   WhatsAppContactImportAction,
   WhatsAppContactImportResponse,
@@ -323,6 +324,9 @@ function getInitials(value: string | null | undefined) {
 
   return `${parts[0].slice(0, 1)}${parts[parts.length - 1].slice(0, 1)}`.toUpperCase();
 }
+
+// Etiqueta do numero so aparece quando a lista mistura numeros (com um so, e ruido).
+const showInstanceLabel = computed(() => countDistinctInstances(visibleConversations.value) > 1);
 
 function formatTime(value: string) {
   return new Date(value).toLocaleTimeString("pt-BR", {
@@ -713,6 +717,26 @@ onUpdated(() => {
 			</button>
 		</div>
 
+        <!-- Status em 1 clique (o mesmo filtro do seletor em "Filtros", que continua valendo). -->
+        <div
+          v-if="isConversationsView"
+          class="chat-page__status-chips"
+          role="group"
+          aria-label="Filtrar por status"
+        >
+          <button
+            v-for="item in statusFilterItems"
+            :key="item.value"
+            type="button"
+            class="chat-page__status-chip"
+            :class="{ 'is-active': (statusModel || 'all') === item.value }"
+            :aria-pressed="(statusModel || 'all') === item.value"
+            @click="statusModel = String(item.value)"
+          >
+            {{ item.value === 'all' ? 'Todas' : item.label }}
+          </button>
+        </div>
+
         <div v-if="!isContactsView && showFiltersModel" class="chat-page__filters-grid">
           <USelect
             v-model="channelModel"
@@ -936,25 +960,21 @@ onUpdated(() => {
                 <UAvatar
                   :src="getConversationAvatar(conversationEntry) || undefined"
                   :alt="getConversationName(conversationEntry)"
-                  :text="getInitials(getConversationName(conversationEntry))"
+                  :text="isPhoneOnlyName(getConversationName(conversationEntry)) ? undefined : getInitials(getConversationName(conversationEntry))"
+                  :icon="isPhoneOnlyName(getConversationName(conversationEntry)) ? 'i-lucide-user' : undefined"
                   class="conversation-card__avatar"
                 />
 
                 <div class="conversation-card__content">
                   <div class="conversation-card__headline">
                     <p class="conversation-card__name">{{ getConversationName(conversationEntry) }}</p>
-                    <time class="conversation-card__time">{{ formatTime(conversationEntry.lastMessageAt) }}</time>
+                    <time class="conversation-card__time">{{ formatListTime(conversationEntry.lastMessageAt) }}</time>
                   </div>
 
                   <div class="conversation-card__meta">
-					<span
-					  class="conversation-card__audience-kind"
-					  :class="{ 'conversation-card__audience-kind--group': isGroupConversation(conversationEntry) }"
-					>
-					  {{ isGroupConversation(conversationEntry) ? 'Grupo' : 'Pessoa' }}
-					</span>
-					<span>{{ getChannelLabel(conversationEntry.channel) }}</span>
-                    <span v-if="conversationEntry.instanceId" class="conversation-card__instance">
+                    <!-- Pessoa/Grupo ja vem do seletor acima; WhatsApp e o canal padrao. -->
+                    <span v-if="conversationEntry.channel !== 'WHATSAPP'">{{ getChannelLabel(conversationEntry.channel) }}</span>
+                    <span v-if="conversationEntry.instanceId && showInstanceLabel" class="conversation-card__instance">
                       {{ getConversationInstanceLabel(conversationEntry) }}
                     </span>
                     <span v-if="conversationEntry.status !== 'OPEN'" class="conversation-card__state">
@@ -1364,6 +1384,40 @@ onUpdated(() => {
   padding: 0.35rem 0;
 }
 
+/* Segmentado de 4 colunas: cabe numa linha so na largura da lista. */
+.chat-page__status-chips {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+
+.chat-page__status-chip {
+  min-width: 0;
+  padding: 0.22rem 0.2rem;
+  border: 1px solid rgb(var(--border));
+  border-radius: 999px;
+  overflow: hidden;
+  font-size: 0.7rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: rgb(var(--muted));
+  background: transparent;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.chat-page__status-chip:hover {
+  color: rgb(var(--text));
+}
+
+.chat-page__status-chip.is-active {
+  border-color: rgb(var(--primary) / 0.45);
+  background: rgb(var(--primary) / 0.16);
+  color: rgb(var(--primary));
+  font-weight: 600;
+}
+
 .chat-page__audience-switch {
 	display: grid;
 	grid-template-columns: 1fr 1fr;
@@ -1528,20 +1582,6 @@ onUpdated(() => {
   background: rgb(var(--surface-2));
   color: rgb(var(--muted));
   text-overflow: ellipsis;
-}
-
-.conversation-card__audience-kind {
-  flex: 0 0 auto;
-  padding: 0.08rem 0.32rem;
-  border-radius: 999px;
-  background: rgb(var(--surface-2));
-  color: rgb(var(--muted));
-  font-weight: 700;
-}
-
-.conversation-card__audience-kind--group {
-  background: rgb(var(--primary) / 0.12);
-  color: rgb(var(--primary));
 }
 
 .conversation-card__unread-dot {

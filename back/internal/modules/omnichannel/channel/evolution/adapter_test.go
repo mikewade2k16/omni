@@ -374,15 +374,15 @@ func TestSendMessage_QuotedContractForTextAndMedia(t *testing.T) {
 					Key struct {
 						ID string `json:"id"`
 					} `json:"key"`
-					Message struct {
-						Conversation string `json:"conversation"`
-					} `json:"message"`
+					Message json.RawMessage `json:"message"`
 				} `json:"quoted"`
 			}
 			if err := json.Unmarshal(body, &payload); err != nil {
 				t.Fatalf("body fora do contrato: %v", err)
 			}
-			if payload.Quoted.Key.ID != "WAMID-ORIGINAL" || payload.Quoted.Message.Conversation != "mensagem original" {
+			// Sem `message`: a Evolution resolve a key completa (remoteJid/participant) no banco
+			// dela; com `message` o WhatsApp descarta a citacao.
+			if payload.Quoted.Key.ID != "WAMID-ORIGINAL" || len(payload.Quoted.Message) != 0 {
 				t.Fatalf("quoted = %+v", payload.Quoted)
 			}
 		})
@@ -841,5 +841,96 @@ func TestCapabilities_EvolutionHasNoTemplates(t *testing.T) {
 func TestID(t *testing.T) {
 	if New("", "").ID() != "evolution" {
 		t.Fatalf("ID = %q", New("", "").ID())
+	}
+}
+
+// Grupo nao tem telefone: o JID do grupo vai em `number` (a Evolution aceita @g.us).
+func TestSendMessage_GroupUsesExternalJID(t *testing.T) {
+	var got *http.Request
+	var body []byte
+	p := providerWith(&got, func(r *http.Request) (*http.Response, error) {
+		body, _ = io.ReadAll(r.Body)
+		return jsonResp(http.StatusCreated, `{"key":{"id":"WAMID-G"}}`)
+	})
+	_, err := p.SendMessage(context.Background(), channel.Credentials{Token: "k"}, channel.OutboundMessage{
+		InstanceName: "omni-main", ToExternalID: "120363336492399002@g.us", MessageType: "TEXT", Content: "oi",
+	})
+	if err != nil {
+		t.Fatalf("SendMessage: %v", err)
+	}
+	if !strings.Contains(string(body), `"number":"120363336492399002@g.us"`) {
+		t.Errorf("body = %s, want number = JID do grupo", body)
+	}
+}
+
+// Foto de perfil: POST /chat/fetchProfilePictureUrl/{i} com o JID em `number`.
+func TestFetchProfilePicture_ContractAndEmpty(t *testing.T) {
+	var got *http.Request
+	var body []byte
+	reply := `{"wuid":"120363336492399002@g.us","profilePictureUrl":"https://pps.whatsapp.net/v/t61/x.jpg"}`
+	p := providerWith(&got, func(r *http.Request) (*http.Response, error) {
+		body, _ = io.ReadAll(r.Body)
+		return jsonResp(http.StatusOK, reply)
+	})
+	url, err := p.FetchProfilePicture(context.Background(), channel.Credentials{Token: "k"}, "omni-main", "120363336492399002@g.us")
+	if err != nil {
+		t.Fatalf("FetchProfilePicture: %v", err)
+	}
+	if url != "https://pps.whatsapp.net/v/t61/x.jpg" {
+		t.Errorf("url = %q", url)
+	}
+	if got.Method != http.MethodPost || !strings.HasSuffix(got.URL.Path, "/chat/fetchProfilePictureUrl/omni-main") {
+		t.Errorf("request = %s %s", got.Method, got.URL.Path)
+	}
+	if !strings.Contains(string(body), `"number":"120363336492399002@g.us"`) {
+		t.Errorf("body = %s", body)
+	}
+
+	reply = `{"wuid":"5511999998888@s.whatsapp.net","profilePictureUrl":null}`
+	url, err = p.FetchProfilePicture(context.Background(), channel.Credentials{Token: "k"}, "omni-main", "5511999998888@s.whatsapp.net")
+	if err != nil || url != "" {
+		t.Errorf("sem foto: url=%q err=%v, want vazio sem erro", url, err)
+	}
+}
+
+// Midia privada (URL interna assinada, sem TLD): a Evolution recusa com 400 "Owned media must
+// be a url or base64". O adapter baixa o arquivo e envia o base64 no corpo, mantendo a citacao.
+func TestSendMessage_PrivateMediaGoesAsBase64(t *testing.T) {
+	fileBytes := []byte("conteudo-binario-da-foto")
+	var sendBody []byte
+	var mediaFetched bool
+	var got *http.Request
+	p := providerWith(&got, func(r *http.Request) (*http.Response, error) {
+		if r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/outbound-media/") {
+			mediaFetched = true
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(fileBytes)), Header: http.Header{}}, nil
+		}
+		sendBody, _ = io.ReadAll(r.Body)
+		return jsonResp(http.StatusCreated, `{"key":{"id":"WAMID-M"}}`)
+	})
+	res, err := p.SendMessage(context.Background(), channel.Credentials{Token: "k"}, channel.OutboundMessage{
+		InstanceName: "omni-main", ToExternalID: "120363336492399002@g.us", MessageType: "IMAGE",
+		MediaURL: "http://api:8080/v1/runtime/omnichannel/outbound-media/m1?token=x", MediaPrivate: true,
+		MediaMimeType: "image/jpeg", MediaFileName: "foto.jpg", MediaCaption: "legenda",
+		Reply: &channel.ReplyReference{ExternalMessageID: "Q1", Content: "oi"},
+	})
+	if err != nil || res.ExternalMessageID != "WAMID-M" {
+		t.Fatalf("SendMessage: res=%+v err=%v", res, err)
+	}
+	if !mediaFetched {
+		t.Fatal("o adapter deveria baixar a URL interna assinada")
+	}
+	var body map[string]any
+	if err := json.Unmarshal(sendBody, &body); err != nil {
+		t.Fatalf("corpo nao e JSON valido: %v (%s)", err, sendBody)
+	}
+	if body["media"] != base64.StdEncoding.EncodeToString(fileBytes) {
+		t.Errorf("media = %v, want base64 do arquivo", body["media"])
+	}
+	if body["number"] != "120363336492399002@g.us" || body["caption"] != "legenda" || body["quoted"] == nil {
+		t.Errorf("corpo perdeu campos: %v", body)
+	}
+	if strings.Contains(string(sendBody), "api:8080") {
+		t.Error("a URL interna nao pode ir para a Evolution")
 	}
 }

@@ -20,6 +20,16 @@
     "includeResolved": true,
     "footer": ""
   },
+  "vpsReports": {
+    "enabled": true,
+    "morning": "07:00",
+    "evening": "22:00",
+    "timezone": "America/Maceio",
+    "weeklyEnabled": true,
+    "weekday": 1,
+    "weeklyTime": "08:00",
+    "recipients": []
+  },
   "weeklyReport": {
     "enabled": true,
     "weekday": 1,

@@ -24,12 +24,14 @@ export function useInboxChatSelection(options: {
     createdCount: number;
     queuedCount: number;
     failedToQueueCount: number;
+    failureReason?: string;
   }>;
 }) {
   const selectedMessageIds = ref<string[]>([]);
   const selectionStatusMessage = ref("");
   const selectionActionPending = ref(false);
   const forwardModalOpen = ref(false);
+  const forwardErrorMessage = ref("");
 
   const selectedMessageItems = computed(() => {
     const selectedIds = new Set(selectedMessageIds.value);
@@ -62,6 +64,7 @@ export function useInboxChatSelection(options: {
 
   function closeForwardDialog() {
     forwardModalOpen.value = false;
+    forwardErrorMessage.value = "";
   }
 
   function clearSelection() {
@@ -208,35 +211,50 @@ export function useInboxChatSelection(options: {
     forwardModalOpen.value = true;
   }
 
-  async function forwardMessagesToConversation(targetConversationId: string) {
+  // Encaminha para 1..5 destinos. Falha total mantem o modal aberto com o motivo; falha parcial
+  // fecha e informa quantas nao foram.
+  async function forwardMessagesToConversation(targetConversationIds: string | string[]) {
     if (selectionActionPending.value) {
       return;
     }
 
     const ids = resolveTargetMessageIds();
-    if (!ids.length) {
+    const targets = [...new Set([targetConversationIds].flat().map((entry) => entry.trim()).filter(Boolean))];
+    if (!ids.length || !targets.length) {
       return;
     }
 
     selectionActionPending.value = true;
     clearSelectionStatus();
+    forwardErrorMessage.value = "";
 
+    let created = 0;
+    let failed = 0;
+    let reason = "";
     try {
-      const response = await options.forwardMessagesAction(ids, targetConversationId);
+      for (const targetId of targets) {
+        try {
+          const response = await options.forwardMessagesAction(ids, targetId);
+          created += response.createdCount;
+          failed += response.failedToQueueCount;
+          reason ||= response.failureReason ?? "";
+        } catch (error) {
+          failed += ids.length;
+          reason ||= toErrorMessage(error, "Nao foi possivel encaminhar as mensagens.");
+        }
+      }
+
+      if (created === 0) {
+        forwardErrorMessage.value = reason || "Nao foi possivel encaminhar as mensagens.";
+        return;
+      }
+
       setSelectedMessageIds([]);
       closeForwardDialog();
-
-      const queuedInfo =
-        response.failedToQueueCount > 0
-          ? ` (${response.failedToQueueCount} ficaram pendentes de fila)`
-          : "";
-
-      selectionStatusMessage.value =
-        response.createdCount === 1
-          ? `Mensagem encaminhada${queuedInfo}.`
-          : `${response.createdCount} mensagens encaminhadas${queuedInfo}.`;
-    } catch (error) {
-      selectionStatusMessage.value = toErrorMessage(error, "Nao foi possivel encaminhar as mensagens.");
+      const base = created === 1 ? "Mensagem encaminhada." : `${created} mensagens encaminhadas.`;
+      selectionStatusMessage.value = failed > 0
+        ? `${base} ${failed} nao foram${reason ? `: ${reason}` : "."}`
+        : base;
     } finally {
       selectionActionPending.value = false;
     }
@@ -250,6 +268,7 @@ export function useInboxChatSelection(options: {
     selectionStatusMessage,
     selectionActionPending,
     forwardModalOpen,
+    forwardErrorMessage,
     forwardConversationOptions,
     isMessageSelected,
     startMessageSelection,

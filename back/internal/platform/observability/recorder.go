@@ -24,6 +24,7 @@ type recorder struct {
 	aggMu  sync.Mutex
 	routes map[routeKey]*routeAggregate
 	query  map[queryKey]*queryAggregate
+	users  map[userTrafficKey]*userTrafficAggregate // trafego exato por usuario (user_traffic.go)
 }
 
 func newRecorder(cfg Config, logger *slog.Logger) *recorder {
@@ -33,6 +34,7 @@ func newRecorder(cfg Config, logger *slog.Logger) *recorder {
 		events: make(chan any, cfg.BufferSize),
 		routes: make(map[routeKey]*routeAggregate),
 		query:  make(map[queryKey]*queryAggregate),
+		users:  make(map[userTrafficKey]*userTrafficAggregate),
 	}
 }
 
@@ -50,6 +52,7 @@ func (r *recorder) aggregateRequest(event httpEvent) {
 	key := routeKey{Bucket: hourBucket(event.OccurredAt), Route: event.Route}
 	r.aggMu.Lock()
 	defer r.aggMu.Unlock()
+	r.aggregateUser(event)
 	agg, ok := r.routes[key]
 	if !ok {
 		if len(r.routes) >= 20000 {
@@ -143,11 +146,17 @@ func (r *recorder) flush(batch *eventBatch) {
 		return
 	}
 	routes, queries := r.takeAggregates()
-	if batch.size() == 0 && len(routes) == 0 && len(queries) == 0 {
+	users := r.takeUserTraffic()
+	if batch.size() == 0 && len(routes) == 0 && len(queries) == 0 && len(users) == 0 {
 		return
 	}
 	ctx, cancel := context.WithTimeout(WithoutTracing(context.Background()), 20*time.Second)
 	defer cancel()
+	if count, err := writeUserTraffic(ctx, r.pool, users); err != nil {
+		r.logger.Warn("observability_user_traffic_flush_failed", slog.String("error", SanitizeText(err.Error(), 300)))
+	} else {
+		r.written.Add(int64(count))
+	}
 	written, err := writeBatch(ctx, r.pool, batch, routes, queries)
 	if err != nil {
 		r.dropped.Add(int64(batch.size()))

@@ -13,6 +13,25 @@ const AsyncOmnichannelInboxModule = defineAsyncComponent({
   timeout: 20_000,
 });
 
+// Funil e automacao sao visoes DESTA pagina (?view=funil|automacao), nao outras rotas: o inbox continua montado
+// escondido, entao ir e voltar e instantaneo e a conversa aberta, a rolagem e o realtime
+// permanecem. O funil monta na primeira visita e depois so alterna.
+const AsyncFunnelBoard = defineAsyncComponent({
+  loader: () => import("~/components/omnichannel/funnel/OmniFunnelBoard.vue"),
+  loadingComponent: OmnichannelInboxLoading,
+  delay: 120,
+  suspensible: false,
+  timeout: 20_000,
+});
+
+const AsyncAutomation = defineAsyncComponent({
+  loader: () => import("~/components/omnichannel/automation/OmnichannelAutomationMvp.vue"),
+  loadingComponent: OmnichannelInboxLoading,
+  delay: 120,
+  suspensible: false,
+  timeout: 20_000,
+});
+
 definePageMeta({
   layout: "dashboard",
   workspaceId: "omnichannel",
@@ -23,6 +42,24 @@ const auth = useAuthStore();
 const route = useRoute();
 const configOpen = ref(false);
 const configTab = computed(() => String(route.query.config || ""));
+const canAutomation = computed(() =>
+  auth.effectivePermissionKeys.includes("omnichannel.settings.manage"),
+);
+const view = computed(() => {
+  if (route.query.view === "funil") return "funil";
+  if (route.query.view === "automacao" && canAutomation.value) return "automacao";
+  return "inbox";
+});
+const funnelMounted = ref(false);
+const automationMounted = ref(false);
+watch(
+  view,
+  (value) => {
+    if (value === "funil") funnelMounted.value = true;
+    if (value === "automacao") automationMounted.value = true;
+  },
+  { immediate: true },
+);
 const canViewInbox = computed(() =>
   auth.effectivePermissionKeys.includes("omnichannel.conversations.view"),
 );
@@ -49,13 +86,29 @@ watch(
     <OmnichannelConfigDrawer v-model:open="configOpen" :initial-tab="configTab" />
 
     <ClientOnly>
-      <AsyncOmnichannelInboxModule v-if="canViewInbox" @configure="configOpen = true" />
-      <div v-else class="omnichannel-inbox-page__forbidden">
-        <strong>Inbox não disponível</strong>
-        <span>Seu acesso atual não inclui a permissão para visualizar conversas.</span>
-        <AppPanelButton v-if="canConfigure" variant="secondary" @click="configOpen = true">
-          Abrir configurações permitidas
-        </AppPanelButton>
+      <div v-if="funnelMounted" v-show="view === 'funil'" class="omnichannel-inbox-page__view">
+        <AsyncFunnelBoard :active="view === 'funil'" />
+      </div>
+      <div
+        v-if="automationMounted"
+        v-show="view === 'automacao'"
+        class="omnichannel-inbox-page__view omnichannel-inbox-page__view--scroll"
+      >
+        <AsyncAutomation :active="view === 'automacao'" />
+      </div>
+      <div v-show="view === 'inbox'" class="omnichannel-inbox-page__view">
+        <AsyncOmnichannelInboxModule
+          v-if="canViewInbox"
+          :active="view === 'inbox'"
+          @configure="configOpen = true"
+        />
+        <div v-else class="omnichannel-inbox-page__forbidden">
+          <strong>Inbox não disponível</strong>
+          <span>Seu acesso atual não inclui a permissão para visualizar conversas.</span>
+          <AppPanelButton v-if="canConfigure" variant="secondary" @click="configOpen = true">
+            Abrir configurações permitidas
+          </AppPanelButton>
+        </div>
       </div>
       <template #fallback>
         <OmnichannelInboxLoading />
@@ -70,6 +123,17 @@ watch(
   flex-direction: column;
   min-height: 0;
   height: calc(100vh - 6.5rem);
+}
+
+.omnichannel-inbox-page__view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.omnichannel-inbox-page__view--scroll {
+  overflow-y: auto;
 }
 
 .omnichannel-inbox-page__forbidden {

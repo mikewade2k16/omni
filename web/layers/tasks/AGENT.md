@@ -51,6 +51,35 @@ Status 2026-05-15: o frontend ja consome API/WS real para Tasks; nao voltar para
 
 ## Estrutura de componentes (após Fase T0.5)
 
+### Rolagem e pesquisa do quadro (2026-12-10)
+
+- `useTasksPageContext.contract.test.ts` verifica que todas as referencias expostas
+  no retorno do contexto estao declaradas. Ao remover funcoes, remover tambem seus
+  exports: uma referencia antiga a `openSearch` causou ReferenceError e pagina 500.
+
+- `TasksBoardScrollArea` mantem uma barra de navegacao sempre visivel acima do
+  quadro, com setas, icone horizontal e controle arrastavel sincronizado com o
+  scroll nativo, inclusive por teclado/trackpad. Mede limites via ResizeObserver.
+- O modo board ocupa a altura disponivel da pagina. As rolagens horizontal e
+  vertical pertencem ao mesmo viewport do quadro (`overflow: auto`), com altura
+  limitada (`height: 0` + `flex: 1`). Colunas e corpos crescem conforme seus cards,
+  sem scroll vertical individual: rolar sobre qualquer coluna move o quadro todo.
+  Os controles horizontais ficam fora desse viewport e permanecem acessiveis.
+  O modo tabela preserva a rolagem da pagina.
+- A pesquisa da toolbar usa `AppSearchInput` sempre visivel quando habilitada,
+  com foco ao passar o mouse, digitacao direta, debounce, botao de limpar e Esc
+  para limpar o termo. O foco por hover e opcional no componente compartilhado
+  (`focusOnHover`), ativado apenas em Tasks.
+- A pesquisa e filha direta da toolbar e ocupa o espaco flexivel entre a pagina
+  e os controles. Nao coloca-la dentro do grupo de filtros com largura percentual:
+  isso comprime o grupo e sobrepoe botoes/contadores. Filtros, contadores e acoes
+  nao encolhem; em telas estreitas a toolbar quebra em linhas sem ocultar controles.
+- Com pesquisa habilitada e termo preenchido, `boardColumns` inclui somente colunas
+  com tasks encontradas pelos filtros atuais. Limpar o termo restaura as colunas
+  configuradas, respeitando as ocultadas pelo usuario; nao altera dados no servidor.
+- Sem resultados, o quadro mostra uma mensagem propria da pesquisa. As colunas
+  mantem largura de 300px, inclusive quando sobra somente um resultado.
+
 ```
 web/layers/tasks/
   pages/tasks.vue                       thin wrapper: provide(TASKS_PAGE_CONTEXT_KEY) + sub-componentes

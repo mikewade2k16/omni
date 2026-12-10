@@ -84,6 +84,7 @@ func versionView(v versionRow) AIAgentVersionView {
 		ResponseCredentialID: v.ResponseCredentialID,
 		Layers:               jsonOrEmpty(v.Layers), OutputSchema: jsonOrEmpty(v.OutputSchema),
 		MediaConfig:   jsonOrEmpty(v.MediaConfig),
+		FunnelConfig:  jsonOrEmpty(v.FunnelConfig),
 		SchemaVersion: v.SchemaVersion, DebounceMS: v.DebounceMS,
 		MaxContextMessages: v.MaxContextMessages, MaxAITurns: v.MaxAITurns,
 		MinConfidence: v.MinConfidence, HandoffOnError: v.HandoffOnError,
@@ -279,6 +280,11 @@ func normalizeVersionInput(in AIVersionInput) (AIVersionInput, json.RawMessage, 
 		return AIVersionInput{}, nil, nil, err
 	}
 	in.MediaConfig = mediaConfig
+	funnelConfig, err := normalizeFunnelConfig(in.FunnelConfig)
+	if err != nil {
+		return AIVersionInput{}, nil, nil, err
+	}
+	in.FunnelConfig = funnelConfig
 	if strings.TrimSpace(in.SchemaVersion) == "" {
 		in.SchemaVersion = "v1"
 	}

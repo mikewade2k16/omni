@@ -109,3 +109,10 @@ consulta e entrega privada do audio ligado a um atendimento.
 
 `Worker.Run` só volta quando `runLive` e `runFinal` terminam (shutdown espera) e panic em
 `runLive` é logado; ambos são iniciados via `background.Group` em `platform/app`.
+
+## Saúde da IA (alerta `ai_down`, 2026-12-09)
+
+`WhisperClient.TranscribeWithOptions` (cada tentativa, final e quase ao vivo) e
+`N8nAnalyzer.Analyze` (depois das pré-condições de configuração) registram o resultado em
+`platform/aihealth` (fontes `queue_transcription` e `queue_analysis`). Contador em memória,
+sem áudio, texto ou chave. Regra em `observability/alerts_rules_ai.go`.

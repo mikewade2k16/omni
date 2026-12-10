@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/mikewade2k16/lista-da-vez/back/internal/platform/aihealth"
 )
 
 const (
@@ -95,18 +97,18 @@ type containerState struct {
 	ExitCode      *int
 }
 
-// ShouldBeUp: o container deveria estar no ar (parar é anomalia). Só vale para
-// restart policy always|unless-stopped|on-failure, ou para quem está unhealthy.
-// ShouldBeUp: o Docker mantém no ar. Com always/unless-stopped uma queda vira
-// "restarting"; ficar "exited"/"created" significa parada manual (docker stop,
-// stack desligada de propósito) e não conta como esperado no ar.
+// ShouldBeUp: unhealthy ou policy de servico persistente. Exited com erro nao
+// comprova parada manual: falhas do engine (por exemplo rede ausente) tambem
+// deixam always/unless-stopped em exited. A recuperacao exige eventos no host;
+// esta regra somente alerta. Exited sem erro e jobs sem policy nao alertam.
 func (c containerState) ShouldBeUp() bool {
 	if c.Health == "unhealthy" {
 		return true
 	}
 	switch c.RestartPolicy {
 	case "always", "unless-stopped":
-		return c.State == "running" || c.State == "restarting" || c.State == "dead"
+		return c.State == "running" || c.State == "restarting" || c.State == "dead" ||
+			(c.State == "exited" && c.ExitCode != nil && *c.ExitCode != 0)
 	case "on-failure":
 		return c.State == "running" || c.State == "restarting" || c.State == "dead" ||
 			(c.State == "exited" && c.ExitCode != nil && *c.ExitCode != 0)
@@ -115,7 +117,7 @@ func (c containerState) ShouldBeUp() bool {
 }
 
 // IsDown: container esperado no ar que está em loop de restart, morto, saiu com
-// erro (on-failure) ou unhealthy. Parada manual não alerta.
+// erro ou unhealthy. O snapshot nao distingue uma parada manual forcada de queda.
 func (c containerState) IsDown() bool {
 	return c.ShouldBeUp() && (c.Health == "unhealthy" || c.State != "running")
 }
@@ -151,6 +153,11 @@ type alertMetrics struct {
 	ContractErrors15m []routeContractErrors // 400/422 com invalid_body/invalid_json, por rota
 	Route4xx15m       []routeClientErrors   // 400/422 e total de chamadas, por rota
 	LastDeploy        *deployWindow         // último deploy com sucesso nas últimas 2 h
+
+	OmniSamples []omniSample // omnichannel, mais recente primeiro, janela de 15 min
+	LastOmniAt  *time.Time   // última amostra do omnichannel (nil = coletor nunca rodou)
+
+	AISources []aihealth.Status // fontes de IA fora do omnichannel (platform/aihealth)
 
 	TLS           []tlsMetric          // última amostra do agente (vazio = coletor sem TLS)
 	TLSErrorSince map[string]time.Time // host -> primeira amostra com erro na janela de 13 h
@@ -198,6 +205,8 @@ func evaluateRules(m alertMetrics) []condition {
 	out = append(out, rulePanics(m)...)
 	out = append(out, ruleContract(m)...)
 	out = append(out, ruleDeployRegression(m)...)
+	out = append(out, ruleOmnichannel(m)...)
+	out = append(out, ruleAIDown(m)...)
 	if m.FrontendJSErr15 >= int64(m.threshold("frontend_errors")) {
 		out = append(out, condition{Rule: "frontend_errors", Severity: sevMedium, Area: "pages",
 			Title:    "Erros de JavaScript no front",

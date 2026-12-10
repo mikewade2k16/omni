@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import AutomationHumanAttendanceGroup from './AutomationHumanAttendanceGroup.vue'
 import type { AutomationAttendance } from '~/domain/omnichannel/automation-api'
+import { activityLabel, whatsappURL } from '~/domain/omnichannel/automation-format'
 
 const props = defineProps<{
   items: AutomationAttendance[]
@@ -10,15 +11,22 @@ const props = defineProps<{
   pausingIds?: string[]
   replyingIds?: string[]
   closingIds?: string[]
+  // Conta aberta no inbox: so oferece "Abrir conversa" para itens dela (o inbox e por conta).
+  activeAccountId?: string
 }>()
 
 defineEmits<{
   refresh: []
+  openConversation: [item: AutomationAttendance]
   resumeAi: [item: AutomationAttendance]
   pauseAi: [item: AutomationAttendance]
   replyAi: [item: AutomationAttendance]
   closeConversation: [item: AutomationAttendance]
 }>()
+
+function canOpen(item: AutomationAttendance): boolean {
+  return Boolean(props.activeAccountId) && item.client.id === props.activeAccountId
+}
 
 const activeItems = computed(() => props.items.filter((item) => item.mode === 'ai_active'))
 const stoppedItems = computed(() => props.items.filter((item) => item.mode === 'ai_stopped'))
@@ -53,24 +61,10 @@ function reasonDescription(item: AutomationAttendance): string {
   return item.summary
 }
 
-function activityLabel(value: string): string {
-  const then = new Date(value).getTime()
-  if (!Number.isFinite(then)) return 'agora'
-  const minutes = Math.max(0, Math.floor((Date.now() - then) / 60_000))
-  if (minutes < 1) return 'agora'
-  if (minutes < 60) return `há ${minutes} min`
-  return `há ${Math.floor(minutes / 60)}h`
-}
-
 function dispatchLabel(status: string): string {
   if (status === 'processing') return 'IA analisando agora'
   if (status === 'buffering' || status === 'queued') return 'Preparando resposta'
   return 'IA atendendo este contato'
-}
-
-function whatsappURL(phone: string): string {
-  const digits = phone.replace(/\D/g, '')
-  return digits ? `https://wa.me/${digits}` : 'https://web.whatsapp.com/'
 }
 </script>
 
@@ -150,8 +144,20 @@ function whatsappURL(phone: string): string {
                 />
                 {{ pausingIds?.includes(item.id) ? 'Pausando…' : 'Parar IA' }}
               </button>
+              <button
+                v-if="canOpen(item)"
+                type="button"
+                class="card-action card-action--open"
+                title="Abrir a conversa no inbox"
+                @click="$emit('openConversation', item)"
+              >
+                <UIcon name="i-lucide-message-square" />
+                Abrir conversa
+              </button>
               <a
-                class="card-action"
+                class="card-action card-action--icon-only"
+                aria-label="Abrir conversa no WhatsApp"
+                title="Abrir conversa no WhatsApp"
                 :href="whatsappURL(item.contactPhone)"
                 target="_blank"
                 rel="noopener noreferrer"
@@ -169,6 +175,8 @@ function whatsappURL(phone: string): string {
         :resuming-ids="resumingIds"
         :replying-ids="replyingIds"
         :closing-ids="closingIds"
+        :active-account-id="activeAccountId"
+        @open-conversation="$emit('openConversation', $event)"
         @resume-ai="$emit('resumeAi', $event)"
         @reply-ai="$emit('replyAi', $event)"
         @close-conversation="$emit('closeConversation', $event)"
@@ -268,6 +276,16 @@ function whatsappURL(phone: string): string {
                   "
                 />
                 Encerrar conversa
+              </button>
+              <button
+                v-if="canOpen(item)"
+                type="button"
+                class="card-action card-action--open"
+                title="Abrir a conversa no inbox"
+                @click="$emit('openConversation', item)"
+              >
+                <UIcon name="i-lucide-message-square" />
+                Abrir conversa
               </button>
               <a
                 class="card-action card-action--icon-only"
@@ -444,10 +462,16 @@ function whatsappURL(phone: string): string {
   background: rgb(var(--surface-2) / 0.7);
 }
 
+/* Botoes com texto dividem o espaco; os de icone ficam do tamanho do icone. */
 .attendance-card__actions {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.45rem;
+}
+
+.attendance-card__actions > .card-action:not(.card-action--icon-only) {
+  flex: 1 1 auto;
+  white-space: nowrap;
 }
 
 .card-action {
@@ -498,6 +522,11 @@ function whatsappURL(phone: string): string {
   flex: 0 0 auto;
   font-size: 1rem !important;
   line-height: 1;
+}
+
+.card-action--open {
+  border-color: rgb(var(--primary) / 0.45);
+  color: rgb(var(--primary));
 }
 
 .card-action--pause {

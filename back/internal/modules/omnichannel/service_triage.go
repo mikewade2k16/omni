@@ -11,6 +11,7 @@ import (
 	"github.com/mikewade2k16/lista-da-vez/back/internal/platform/llm"
 	"github.com/mikewade2k16/lista-da-vez/back/internal/platform/modules"
 	"github.com/mikewade2k16/lista-da-vez/back/internal/platform/secretbox"
+	"time"
 )
 
 // ============================================================================
@@ -319,6 +320,8 @@ type triageParams struct {
 	DispatchID      string
 	ForceReply      bool
 	BusinessContext *AutomationBusinessContext
+	// FunnelState e o estado do funil informado pelo simulador (o inbound le do banco).
+	FunnelState *FunnelPromptState
 }
 
 // runTriage monta o prompt (8 camadas), chama o LLM com o schema versionado (1 retry no
@@ -351,6 +354,17 @@ func (s *AIService) runTriage(ctx context.Context, p triageParams) (triageExec, 
 		schemaDef = defaultOutputSchema()
 	}
 	schemaDef = withContactMemoryOutputSchema(schemaDef)
+	// Funil do treinamento: estado do card no prompt + objeto `funnel` no contrato de saida.
+	funnelCfg := parseFunnelConfig(p.Version.FunnelConfig)
+	schemaDef = withFunnelOutputSchema(schemaDef, funnelCfg)
+	startedAt := time.Now()
+	funnelState := p.FunnelState
+	if funnelCfg.active() && p.MergeToConv && p.ContactID != "" {
+		funnelState, err = s.store.FunnelPromptStateForContact(ctx, p.AccountID, p.Agent.ID, p.ContactID)
+		if err != nil {
+			return triageExec{}, err
+		}
+	}
 	req := llm.Request{
 		Provider:     p.Version.Provider,
 		Model:        p.Version.Model,
@@ -361,6 +375,7 @@ func (s *AIService) runTriage(ctx context.Context, p triageParams) (triageExec, 
 		APIKey:       apiKey,
 		AccountID:    p.AccountID,
 	}
+	req.SystemPrompt = appendFunnelInstructions(req.SystemPrompt, funnelCfg, funnelState)
 	if p.ForceReply {
 		req.SystemPrompt = appendOperatorForceReplyInstructions(req.SystemPrompt)
 	}
@@ -419,6 +434,7 @@ func (s *AIService) runTriage(ctx context.Context, p triageParams) (triageExec, 
 		if !committed {
 			return triageExec{Outcome: dispatchBlocked, RunID: run}, nil
 		}
+		s.applyFunnelAfterRun(ctx, p, funnelCfg, nil, startedAt)
 		return triageExec{Outcome: dispatchTriaged, Output: out, OutputJSON: outputJSON, Valid: true,
 			Usage: usage, CostUSD: cost, RunID: run}, nil
 	}
@@ -462,6 +478,7 @@ func (s *AIService) runTriage(ctx context.Context, p triageParams) (triageExec, 
 	}
 
 	out := parsed.toTriageOutput()
+	out.Funnel = parsed.Funnel.toProposal(funnelCfg)
 	cost := s.cost(ctx, p.Version.Provider, p.Version.Model, resp.Usage)
 	run := s.persistRun(ctx, p, runOK, maskedInput, resp.JSON, resp.Usage, resp.LatencyMs, cost, "")
 	var committed bool
@@ -472,6 +489,7 @@ func (s *AIService) runTriage(ctx context.Context, p triageParams) (triageExec, 
 	if !committed {
 		return triageExec{Outcome: dispatchBlocked, RunID: run}, nil
 	}
+	s.applyFunnelAfterRun(ctx, p, funnelCfg, out.Funnel, startedAt)
 	return triageExec{
 		Outcome: dispatchTriaged, Output: out, OutputJSON: resp.JSON, Valid: true,
 		Usage: resp.Usage, CostUSD: cost, RunID: run,
@@ -522,6 +540,20 @@ func (s *AIService) applyExtracted(ctx context.Context, p triageParams, runID st
 		return runID, out, false, err
 	}
 	return runID, out, committed, nil
+}
+
+// applyFunnelAfterRun cria o card do lead novo e aplica a proposta da IA depois que a execucao
+// foi aceita. Falha aqui nao derruba o atendimento: o funil e consequencia, nao gate.
+func (s *AIService) applyFunnelAfterRun(ctx context.Context, p triageParams, cfg FunnelConfig, proposal *FunnelProposal, startedAt time.Time) {
+	if !cfg.active() || !p.MergeToConv || p.ConversationID == nil || p.ContactID == "" {
+		return
+	}
+	if err := s.store.ApplyAIFunnel(ctx, aiFunnelApply{
+		AccountID: p.AccountID, AgentID: p.Agent.ID, ContactID: p.ContactID, ConversationID: *p.ConversationID,
+		Config: cfg, Proposal: proposal, StartedAt: startedAt,
+	}); err != nil {
+		s.logger.Warn("omnichannel_funnel_apply_failed", "account_id", p.AccountID, "error", err.Error())
+	}
 }
 
 // gateRun descreve um run que NAO chamou o modelo (tokens 0): blocked/limit/provider_error.

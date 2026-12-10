@@ -2,6 +2,7 @@
 import { computed, inject, ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { TASKS_PAGE_CONTEXT_KEY } from '../composables/useTasksPageContext'
 import CoreSkeleton from '../../core/components/CoreSkeleton.vue'
+import TasksBoardScrollArea from './TasksBoardScrollArea.vue'
 import OmniSelectMenuInput from './inputs/OmniSelectMenuInput.vue'
 import OmniLazySelectMenuInput from './inputs/OmniLazySelectMenuInput.vue'
 import AppDatePicker from './AppDatePicker.vue'
@@ -15,6 +16,7 @@ const {
   activeProject,
   activeBoardLoading,
   boardColumns,
+  taskSearchActive,
   columnColorClass,
   dropTarget,
   dragKind,
@@ -220,8 +222,16 @@ watch(
 </script>
 
 <template>
-  <div class="tasks-page__board-wrap overflow-x-auto">
-    <div class="tasks-page__board min-w-[1200px] gap-3">
+  <TasksBoardScrollArea>
+    <UAlert
+      v-if="taskSearchActive && !activeBoardLoading && boardColumns.length === 0"
+      color="neutral"
+      variant="soft"
+      icon="i-lucide-search"
+      title="Nenhuma task encontrada"
+      description="Tente outro termo ou limpe os filtros da pesquisa."
+    />
+    <div v-else class="tasks-page__board">
       <section
         v-for="(column, columnIndex) in boardColumns"
         :key="column.id"
@@ -1030,5 +1040,5 @@ watch(
         </div>
       </section>
     </div>
-  </div>
+  </TasksBoardScrollArea>
 </template>

@@ -169,6 +169,17 @@ const latestHandoff = computed(() => props.handoffItems[0] ?? null);
 const aiIndividualEnabled = computed(
   () => Boolean(props.aiRestriction && !props.aiRestriction.blocked),
 );
+// A permissao da IA e da PESSOA; o atendimento humano e da CONVERSA. Sem separar os dois, o
+// painel dizia "Ativo" enquanto o topo oferecia "Devolver para IA".
+const aiQuickStatusLabel = computed(() => {
+  if (props.isGroupConversation) return "Desativado para grupos.";
+  if (!aiIndividualEnabled.value) return "Parado nesta pessoa.";
+  if (props.activeConversation?.aiStatus === "human") {
+    return "Permitida nesta pessoa. Agora um humano atende esta conversa.";
+  }
+  return "Ativo nesta pessoa.";
+});
+
 const aiIndividualReady = computed(
   () =>
     Boolean(props.activeConversation) &&
@@ -389,7 +400,7 @@ onUpdated(() => {
           <div class="details-card__ai-quick-copy">
             <p class="details-card__control-label">Atendimento por IA</p>
             <p class="details-card__muted">
-              {{ isGroupConversation ? 'Desativado para grupos.' : aiIndividualEnabled ? 'Ativo nesta pessoa.' : 'Parado nesta pessoa.' }}
+              {{ aiQuickStatusLabel }}
             </p>
           </div>
           <USwitch
@@ -451,7 +462,7 @@ onUpdated(() => {
         >
 
           <div class="details-card__ai-control">
-            <UFormField label="Atendimento por IA" name="aiRestriction">
+            <UFormField label="Regra da IA para esta pessoa" name="aiRestriction">
               <USelect
                 v-model="aiRestrictionPreset"
                 :items="aiRestrictionItems"

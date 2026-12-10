@@ -374,8 +374,9 @@ func normalizeCRMFilter(f CRMContactFilter) (CRMContactFilter, error) {
 	if f.Channel != "" && f.Channel != "WHATSAPP" && f.Channel != "INSTAGRAM" {
 		return CRMContactFilter{}, ErrInvalidBody
 	}
+	// crmStatus devolve minusculas: comparar com "all" (o painel manda status=all).
 	f.Status = crmStatus(f.Status)
-	if f.Status == "ALL" {
+	if f.Status == "all" {
 		f.Status = ""
 	}
 	if f.Status != "" && !validCRMStatus(f.Status) {

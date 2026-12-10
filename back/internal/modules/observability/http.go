@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mikewade2k16/lista-da-vez/back/internal/modules/auth"
 	"github.com/mikewade2k16/lista-da-vez/back/internal/platform/httpapi"
@@ -26,6 +27,7 @@ var (
 func RegisterRoutes(mux *http.ServeMux, service *Service, middleware *auth.Middleware) {
 	admin := func(h http.HandlerFunc) http.Handler { return middleware.RequireRoles(h, auth.RolePlatformAdmin) }
 	handler := &httpHandler{service: service}
+	mux.Handle("POST /v1/public/observability/presence", httpapi.RateLimit(httpapi.RateLimitOptions{Limit: 6000, Window: time.Minute})(http.HandlerFunc(handler.publicPresence)))
 
 	mux.Handle("GET "+adminRoot+"/overview", admin(handler.overview))
 	mux.Handle("GET "+adminRoot+"/endpoints", admin(handler.endpoints))
@@ -39,6 +41,7 @@ func RegisterRoutes(mux *http.ServeMux, service *Service, middleware *auth.Middl
 	mux.Handle("GET "+adminRoot+"/run-requests", admin(handler.runRequests))
 	mux.Handle("POST "+adminRoot+"/run-requests", admin(handler.requestRun))
 	mux.Handle("GET "+adminRoot+"/health", admin(handler.health))
+	mux.Handle("GET "+adminRoot+"/status", admin(handler.status))
 	mux.Handle("GET "+adminRoot+"/security", admin(handler.security))
 	mux.Handle("PATCH "+adminRoot+"/findings/{id}", admin(handler.updateFinding))
 	mux.Handle("GET "+adminRoot+"/system", admin(handler.system))
@@ -49,7 +52,8 @@ func RegisterRoutes(mux *http.ServeMux, service *Service, middleware *auth.Middl
 	mux.Handle("POST "+adminRoot+"/alerts/{id}/silence", admin(handler.silenceAlert))
 	mux.Handle("POST "+adminRoot+"/alerts/{id}/unsilence", admin(handler.unsilenceAlert))
 	mux.Handle("GET "+adminRoot+"/integrations", admin(handler.integrations))
-	registerSettingsRoutes(mux, handler, admin) // 2.1 a 2.3: settings e relatório semanal
+	registerSettingsRoutes(mux, handler, admin)    // 2.1 a 2.3: settings e relatório semanal
+	registerOmnichannelRoutes(mux, handler, admin) // saude do omnichannel
 	mux.Handle("POST /v1/obs/collect", middleware.RequireAuth(http.HandlerFunc(handler.collect)))
 }
 

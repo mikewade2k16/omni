@@ -127,6 +127,9 @@ services:
       # Base absoluta dos links curtos/QR do modulo tools (shortUrl = {base}/s/{slug}).
       # Vazio = usa PUBLIC_API_BASE_URL. Prod: crowvisuals.com.br (ver PLANO_MODULO_TOOLS.md).
       TOOLS_PUBLIC_BASE_URL: ${TOOLS_PUBLIC_BASE_URL:-}
+      # URL publica (https, sem barra no fim) onde a Meta entrega o webhook da API oficial do
+      # WhatsApp. Prod: https://omni.crowvisuals.com.br (o /v1 do Caddy vai para a API).
+      OMNI_PUBLIC_WEBHOOK_BASE_URL: ${OMNI_PUBLIC_WEBHOOK_BASE_URL:-}
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
       # AC-04: role de runtime least-privilege. Criar a role ANTES do deploy
       # (runbook: docs/MULTITENANT_COMPLETION_PLAN.md, Notas de Deploy AC-04).
@@ -332,8 +335,8 @@ services:
       - app
 
   waha:
-    # 2026.7.1 corrige GOWS silenciosamente parado apos <stream:error> de media ack.
-    image: devlikeapro/waha:gows-2026.7.1
+    # Atualizacao GOWS para evitar rejeicao client-outdated do WhatsApp.
+    image: devlikeapro/waha:gows-2026.11.1
     profiles: ["automation"]
     restart: unless-stopped
     # O incidente de 2026-07-22 atingiu exatamente o antigo teto de 1 GiB durante

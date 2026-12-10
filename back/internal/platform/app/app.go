@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -787,6 +788,21 @@ func BuildHTTPHandler(ctx context.Context, bg *background.Group, cfg config.Conf
 			}),
 		)
 		registry.MustRegister(omnichannelModule)
+		// Realtime do inbox entregue por usuario (docs/omnichannel/REALTIME_POR_USUARIO.md).
+		// OMNICHANNEL_REALTIME_MODE=invalidate volta ao sinal opaco (chave de emergencia).
+		if !strings.EqualFold(strings.TrimSpace(os.Getenv("OMNICHANNEL_REALTIME_MODE")), "invalidate") {
+			realtimeService.SetOmnichannelProjector(omnichannelRealtimeProjector{
+				service: func() *omnichannel.Service { return omnichannelModule.Service() },
+			}, logger)
+		}
+		// Saude do modulo para a observabilidade: realtime, IA, WhatsApp e trafego (60 s).
+		omnichannelHealth := &omnichannelHealthCollector{
+			pool:     pool,
+			logger:   logger,
+			realtime: realtimeService.OmnichannelRealtimeStats,
+			service:  func() *omnichannel.Service { return omnichannelModule.Service() },
+		}
+		bg.Go(ctx, "omnichannel_health_collector", omnichannelHealth.run)
 		customerIntelligenceModule = customerintelligence.New(
 			customerintelligence.WithSecretBox(omnichannelSecretBox),
 			customerintelligence.WithModuleClientScopeAuthorizer(intelligenceScope),

@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/mikewade2k16/lista-da-vez/back/internal/platform/aihealth"
 )
 
 // dispatchTimeout limita o POST ao n8n (o n8n responde imediatamente e processa
@@ -127,6 +129,7 @@ func (s *Service) dispatchPlan(plan AIPlan, cfg CalendarConfig, apiKey string) {
 		defer cancel()
 
 		if err := s.sendToN8N(ctx, plan, cfg, apiKey); err != nil {
+			aihealth.RecordError(aihealth.SourceCalendarPlan)
 			s.logAI("error", "dispatch do plano de IA falhou", plan, err)
 			// Marca error para o front sair do estado pending (best-effort). Usa um
 			// ctx NOVO e curto (nao o ctx do POST): quando o webhook estoura o

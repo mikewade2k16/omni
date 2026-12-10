@@ -15,6 +15,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -22,6 +23,21 @@ import (
 // O corpo do provider nunca atravessa esta fronteira.
 type HTTPStatusCoder interface {
 	HTTPStatusCode() int
+}
+
+// ProviderCodeError expoe um codigo curto e seguro do provider (ex.: "meta_190"), usado
+// para mensagem acionavel na UI e para alertas. Nunca carrega texto livre do provider.
+type ProviderCodeError interface {
+	ProviderErrorCode() string
+}
+
+// ErrorProviderCode extrai o codigo seguro de um erro de provider, inclusive embrulhado.
+func ErrorProviderCode(err error) string {
+	var coded ProviderCodeError
+	if !errors.As(err, &coded) {
+		return ""
+	}
+	return coded.ProviderErrorCode()
 }
 
 // ErrorHTTPStatus extrai o status de um erro de provider, inclusive quando embrulhado.
@@ -86,11 +102,47 @@ type WebhookInstanceResolver interface {
 	WebhookInstanceKey(body []byte) string
 }
 
+// WebhookInstanceKeysResolver devolve TODAS as instancias citadas no corpo (a Meta pode juntar
+// eventos de varios numeros do mesmo app numa entrega). O inbound confere a assinatura com a
+// credencial de cada uma: evento de um numero nao entra com o segredo de outro.
+type WebhookInstanceKeysResolver interface {
+	WebhookInstanceKeys(body []byte) []string
+}
+
 // TemplateProvider is an optional read-only capability used by the Meta
 // template synchronizer. Status comes from the provider and cannot be marked
 // approved through the panel.
 type TemplateProvider interface {
 	ListTemplates(ctx context.Context, cred Credentials) ([]Template, error)
+}
+
+// CloudNumberAdmin e a capacidade opcional de providers oficiais (Meta Cloud) de checar e
+// preparar o numero: saude/qualidade, registro com PIN de 6 digitos e assinatura do app no
+// WABA para os webhooks chegarem. Evolution/WAHA nao implementam (usam QR).
+type CloudNumberAdmin interface {
+	NumberHealth(ctx context.Context, cred Credentials) (NumberHealth, error)
+	RegisterNumber(ctx context.Context, cred Credentials, pin string) error
+	SubscribeWebhooks(ctx context.Context, cred Credentials, callbackURL string) error
+}
+
+// NumberHealth e o retrato publico do numero na Meta (sem token, sem dado do cliente).
+type NumberHealth struct {
+	DisplayPhoneNumber     string `json:"displayPhoneNumber"`
+	VerifiedName           string `json:"verifiedName"`
+	QualityRating          string `json:"qualityRating"`
+	CodeVerificationStatus string `json:"codeVerificationStatus"`
+	NameStatus             string `json:"nameStatus"`
+	MessagingLimitTier     string `json:"messagingLimitTier"`
+	Status                 string `json:"status"`
+	PlatformType           string `json:"platformType"`
+}
+
+// Connected diz se o numero esta apto a enviar pela API oficial. A Meta devolve status
+// CONNECTED para numero ativo; FLAGGED, RESTRICTED, PENDING, DISCONNECTED, BANNED etc. nao
+// enviam. Status vazio (campo nao devolvido) conta como apto: a chamada em si deu certo.
+func (h NumberHealth) Connected() bool {
+	status := strings.ToUpper(strings.TrimSpace(h.Status))
+	return status == "" || status == "CONNECTED"
 }
 
 // GroupMetadataProvider e uma capacidade opcional para canais que conseguem consultar o
@@ -99,6 +151,13 @@ type TemplateProvider interface {
 // informado pelo provedor.
 type GroupMetadataProvider interface {
 	FetchGroupMetadata(ctx context.Context, cred Credentials, instanceName, groupJID string) (GroupMetadata, error)
+}
+
+// ProfilePictureProvider e a capacidade opcional de buscar a foto de perfil de um contato ou
+// grupo (JID). Devolve "" quando nao ha foto ou ela e privada. A API oficial da Meta (Cloud)
+// nao expoe foto de contato, entao nao implementa: a UI mostra as iniciais.
+type ProfilePictureProvider interface {
+	FetchProfilePicture(ctx context.Context, cred Credentials, instanceName, jid string) (string, error)
 }
 
 type GroupMetadata struct {
@@ -229,6 +288,20 @@ type InboundMessage struct {
 	SocialParentID       string
 	SocialIsLive         bool
 	SocialReplyExpiresAt *time.Time
+	// AdReferral chega quando a conversa nasceu de um anuncio Click-to-WhatsApp (Meta). O
+	// dominio grava como touchpoint de origem; outros providers deixam nil.
+	AdReferral *AdReferral
+}
+
+// AdReferral e a atribuicao de anuncio (Meta `referral`). Somente metadados publicos do
+// anuncio; nunca dados pessoais alem do que ja esta na mensagem.
+type AdReferral struct {
+	SourceID   string
+	SourceType string // ad | post
+	SourceURL  string
+	Headline   string
+	Body       string
+	CTWAClid   string
 }
 
 // ReplyReference e a referencia canonica de uma resposta/quote. ExternalMessageID e a
@@ -262,15 +335,18 @@ type SessionState struct {
 
 // OutboundMessage e a mensagem a enviar.
 type OutboundMessage struct {
-	InstanceName      string
-	ToPhone           string
-	ToExternalID      string
-	MessageType       string
-	Content           string
-	MediaURL          string
-	MediaMimeType     string
-	MediaFileName     string
-	MediaCaption      string
+	InstanceName  string
+	ToPhone       string
+	ToExternalID  string
+	MessageType   string
+	Content       string
+	MediaURL      string
+	MediaMimeType string
+	MediaFileName string
+	MediaCaption  string
+	// MediaPrivate = MediaURL so e alcancavel pela rede interna (URL assinada do proprio
+	// back). Provider externo (Meta Cloud) baixa e reenvia por upload em vez de passar o link.
+	MediaPrivate      bool
 	IdempotencyKey    string
 	ConversationExtID string
 	Reply             *ReplyReference

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { inject, ref } from 'vue'
+import AppSearchInput from '~/components/ui/AppSearchInput.vue'
 import { TASKS_PAGE_CONTEXT_KEY } from '../composables/useTasksPageContext'
 import OmniSelectMenuInput from './inputs/OmniSelectMenuInput.vue'
 
@@ -11,9 +12,6 @@ const {
   activeProject,
   activeFilterChips,
   filters,
-  searchOpen,
-  closeSearch,
-  toggleSearch,
   responsibleOpen,
   responsibleInnerOpen,
   responsibleOptionsAvatar,
@@ -103,31 +101,17 @@ async function submitProjectCreate() {
       </span>
     </div>
 
-    <span class="tasks-toolbar__spacer"></span>
+    <AppSearchInput
+      v-if="activeProject?.filters.search"
+      v-model="filters.search"
+      class="tasks-toolbar__search"
+      placeholder="Pesquisar tasks..."
+      aria-label="Pesquisar tasks"
+      compact
+      focus-on-hover
+    />
 
     <div v-if="activeProject" class="tasks-toolbar__filters">
-      <div v-if="activeProject.filters.search" class="tasks-toolbar__search-group">
-        <div class="tasks-toolbar__search" :class="{ 'is-open': searchOpen || !!filters.search }">
-          <UInput
-            v-model="filters.search"
-            placeholder="Buscar por titulo, descricao e tags..."
-            size="sm"
-            @keydown.esc="closeSearch"
-            @blur="closeSearch"
-          />
-        </div>
-        <UButton
-          class="tasks-toolbar__filter-btn"
-          icon="i-lucide-search"
-          :color="filters.search || searchOpen ? 'primary' : 'neutral'"
-          :variant="filters.search || searchOpen ? 'soft' : 'ghost'"
-          size="sm"
-          title="Buscar"
-          :data-active="!!filters.search"
-          @click="toggleSearch"
-        />
-      </div>
-
       <UPopover
         v-if="activeProject.filters.responsible"
         v-model:open="responsibleOpen"
@@ -429,3 +413,43 @@ async function submitProjectCreate() {
     </UModal>
   </div>
 </template>
+
+<style scoped>
+.tasks-toolbar {
+  gap: 0.6rem;
+}
+
+.tasks-toolbar > * {
+  flex-shrink: 0;
+}
+
+.tasks-toolbar > .tasks-toolbar__search {
+  flex: 1 1 20rem;
+  width: auto;
+  min-width: min(100%, 16rem);
+  margin: 0;
+}
+
+.tasks-toolbar__filters,
+.tasks-toolbar__stats,
+.tasks-toolbar__view-seg {
+  flex: 0 0 auto;
+  gap: 0.4rem;
+}
+
+.tasks-toolbar__filters > *,
+.tasks-toolbar__view-btn,
+.tasks-toolbar__stat {
+  flex-shrink: 0;
+}
+
+.tasks-toolbar__filter-btn,
+.tasks-toolbar__view-btn {
+  min-width: 2rem;
+  min-height: 2rem;
+}
+
+.tasks-toolbar__primary {
+  white-space: nowrap;
+}
+</style>

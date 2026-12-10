@@ -198,6 +198,7 @@ func TestContainerAndDiskRules(t *testing.T) {
 		{Container: "dead", State: "dead", RestartPolicy: "always"},
 		{Container: "stopped", State: "exited", RestartPolicy: "unless-stopped", ExitCode: iptr(0)},
 		{Container: "staging", State: "exited", RestartPolicy: "always", ExitCode: iptr(137)},
+		{Container: "tavola", State: "exited", RestartPolicy: "unless-stopped", ExitCode: iptr(255)},
 		{Container: "old", State: "exited", RestartPolicy: "no"},
 		{Container: "old2", State: "exited"},
 		{Container: "oc", State: "exited", RestartPolicy: "on-failure", ExitCode: iptr(1)},
@@ -212,11 +213,17 @@ func TestContainerAndDiskRules(t *testing.T) {
 	if findRule(conds, "container_down", "dead") == nil {
 		t.Error("container dead alerta")
 	}
-	// Parada manual (docker stop / stack desligada): always/unless-stopped exited
-	// nao reinicia sozinho, entao foi de proposito.
-	for _, name := range []string{"old", "old2", "stopped", "staging", "ocok"} {
+	// Jobs sem policy e saida limpa continuam sem alerta.
+	for _, name := range []string{"old", "old2", "stopped", "ocok"} {
 		if findRule(conds, "container_down", name) != nil {
 			t.Errorf("%s parado de proposito nao alerta", name)
+		}
+	}
+	// A policy de restart nao prova intencao manual: rede removida produziu exit 255
+	// no Tavola. Exit 137 tambem pode ser OOM; alertar sem executar recuperacao.
+	for _, name := range []string{"staging", "tavola"} {
+		if findRule(conds, "container_down", name) == nil {
+			t.Errorf("%s saiu com erro e deve alertar", name)
 		}
 	}
 	if findRule(conds, "container_down", "oc") == nil {

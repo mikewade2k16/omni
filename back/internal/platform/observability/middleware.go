@@ -55,7 +55,7 @@ func skipInstrumentation(r *http.Request) bool {
 	if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
 		return true // conexões longas distorcem latência; medidas só no handshake falho
 	}
-	return r.URL.Path == "/v1/obs/collect" || r.Method == http.MethodOptions
+	return r.URL.Path == "/v1/obs/collect" || r.URL.Path == "/v1/public/observability/presence" || r.Method == http.MethodOptions
 }
 
 func resolveRoute(router RouteResolver, r *http.Request) string {

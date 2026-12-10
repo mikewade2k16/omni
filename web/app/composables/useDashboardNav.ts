@@ -36,9 +36,11 @@ import {
 } from 'lucide-vue-next'
 import type { NavItem } from '~/stores/nav'
 import { useNavStore } from '~/stores/nav'
+import { useAuthStore } from '~/stores/auth'
 import { useCoreAccountStore } from '../../layers/core/stores/account'
 import { useMenuLayoutStore } from '~/stores/menuLayout'
 import type { MenuPlacement } from '~/stores/menuLayout'
+import type { NavSearchEntry } from '~/utils/nav-search'
 import { QUEUE_ONLY_WORKSPACE_IDS } from '~/utils/workspaces'
 
 export const NAV_ICON_MAP: Record<string, unknown> = {
@@ -101,6 +103,7 @@ export function useDashboardNav(
   allowedWorkspaces: ComputedRef<readonly unknown[]>,
 ) {
   const navStore = useNavStore()
+  const auth = useAuthStore()
   const route = useRoute()
   const accountStore = useCoreAccountStore()
   const menuLayoutStore = useMenuLayoutStore()
@@ -215,6 +218,11 @@ export function useDashboardNav(
   // salvo o store devolve 'both' (default) — nesse caso o comportamento e o
   // de hoje: o item aparece no header e na sidebar.
   function effectivePlacement(item: NavItem): MenuPlacement {
+    // Atalhos de diagnostico no contexto dev, mesmo com layout salvo so na lateral.
+    const developerContext =
+      accountStore.platformView ||
+      (auth.role === 'platform_admin' && accountStore.activeAccount?.isAgency)
+    if (developerContext && ['automation', 'omnichannel'].includes(item.id)) return 'both'
     return menuLayoutStore.placementOf(item.id)
   }
 
@@ -314,5 +322,41 @@ export function useDashboardNav(
     )
   })
 
-  return { visibleSections, headerItems, resolveIcon, isItemActive, isGroupActive }
+  // Todas as paginas navegaveis que o usuario pode abrir, independente de o item estar no
+  // header, na lateral ou so no drawer (placement e preferencia visual, nao permissao).
+  // Parte de allowedSections, entao herda papel/modulo/agencyOnly/hidden. Alimenta Ctrl/Cmd+K.
+  const searchEntries = computed<NavSearchEntry[]>(() => {
+    const entries: NavSearchEntry[] = []
+    const seen = new Set<string>()
+    const push = (item: NavItem, group: string, section: string) => {
+      const path = String(item.path || '').trim()
+      if (!path || seen.has(path)) return
+      seen.add(path)
+      entries.push({
+        id: item.id,
+        label: item.label,
+        path,
+        icon: item.icon,
+        group,
+        section,
+        beta: item.beta,
+      })
+    }
+    for (const section of sortSectionsByConfiguredOrder(allowedSections.value)) {
+      for (const item of sortByConfiguredOrder(section.items)) {
+        push(item, '', section.label)
+        for (const child of item.children || []) push(child, item.label, section.label)
+      }
+    }
+    return entries
+  })
+
+  return {
+    visibleSections,
+    headerItems,
+    searchEntries,
+    resolveIcon,
+    isItemActive,
+    isGroupActive,
+  }
 }

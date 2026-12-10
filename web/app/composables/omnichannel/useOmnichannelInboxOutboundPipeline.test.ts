@@ -85,9 +85,15 @@ function setup(apiResult: unknown | Error, opts: { group?: boolean } = {}) {
   return { pipeline, draft, replyTarget, attachmentRef, messages, sendError, pendingSendCount, apiFetch, reconcile };
 }
 
-type Call = [string, { method: string; body: Record<string, unknown> }];
-function firstCall(ctx: ReturnType<typeof setup>) {
-  return ctx.apiFetch.mock.calls[0] as unknown as Call;
+type Call = [string, { method: string; body: Record<string, unknown>; form: FormData | null }];
+// Com anexo o corpo e multipart: o JSON vem da parte `payload` e o arquivo da parte `file`.
+function firstCall(ctx: ReturnType<typeof setup>): Call {
+  const [path, init] = ctx.apiFetch.mock.calls[0] as unknown as [string, { method: string; body: unknown }];
+  if (init.body instanceof FormData) {
+    const form = init.body;
+    return [path, { ...init, body: JSON.parse(String(form.get("payload"))), form }];
+  }
+  return [path, { ...init, body: init.body as Record<string, unknown>, form: null }];
 }
 
 describe("envio de mensagens (pipeline de saida)", () => {
@@ -126,7 +132,7 @@ describe("envio de mensagens (pipeline de saida)", () => {
     ["IMAGE", "foto.png", "image/png"],
     ["VIDEO", "video.mp4", "video/mp4"],
     ["DOCUMENT", "contrato.pdf", "application/pdf"]
-  ] as const)("midia %s: envia data URL, nome, mime e legenda", async (type, name, mime) => {
+  ] as const)("midia %s: envia o arquivo por multipart, com nome, mime e legenda", async (type, name, mime) => {
     const ctx = setup(serverMessage({ messageType: type }));
     ctx.draft.value = "legenda";
     ctx.attachmentRef.value = attachment(type, name, mime);
@@ -139,7 +145,11 @@ describe("envio de mensagens (pipeline de saida)", () => {
       mediaMimeType: mime,
       mediaCaption: "legenda"
     });
-    expect(String(init.body.mediaUrl)).toMatch(/^data:/);
+    expect(init.body).not.toHaveProperty("mediaUrl");
+    const file = init.form?.get("file");
+    expect(file).toBeInstanceOf(File);
+    expect((file as File).name).toBe(name);
+    expect([...(init.form?.keys() ?? [])]).toEqual(["payload", "file"]);
     expect(ctx.sendError.value).toBe("");
     expect(ctx.attachmentRef.value).toBeNull();
   });

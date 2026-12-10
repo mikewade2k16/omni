@@ -193,7 +193,7 @@ func (s *Store) transitionConversationTx(
 	accountID string,
 	convID string,
 ) (conversationRow, error) {
-	query := `select ` + conversationCols + s.lastMessageCol() + `
+	query := `select ` + conversationCols + s.lastMessageCol() + s.lastOwnOutboundCol() + `
 		from messaging.conversations c
 		left join messaging.whatsapp_instances i
 		  on i.account_id=c.account_id and c.channel='WHATSAPP'
@@ -366,7 +366,7 @@ const visibilityWhere = `c.account_id = $1::uuid and (
 // gate de dado => ErrNoRows -> ErrNotFound (404, nunca 403). Reutiliza conversationCols/
 // lastMessageCol (F2) — mesma view do inbox.
 func (s *Store) GetVisibleConversation(ctx context.Context, accountID string, scope VisibilityScope, convID string) (conversationRow, error) {
-	query := `select ` + conversationCols + s.lastMessageCol() + `
+	query := `select ` + conversationCols + s.lastMessageCol() + s.lastOwnOutboundCol() + `
 		from messaging.conversations c
 		left join messaging.whatsapp_instances i
 			on i.account_id=c.account_id and c.channel='WHATSAPP'

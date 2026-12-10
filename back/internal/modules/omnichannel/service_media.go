@@ -177,7 +177,13 @@ func (s *MediaService) rehydrate(ctx context.Context, accountID, conversationID,
 	if mime == "" {
 		mime = deref(d.MimeType)
 	}
-	stored, err := s.media.SaveReader(accountID, conversationID, mime, firstNonEmpty(meta.FileName, deref(d.FileName)), rc, defaultMaxMediaBytes)
+	// Mesmo teto do download automatico: o da conta, limitado pelo do provider.
+	accountMax, err := s.store.GetMaxUploadBytes(ctx, accountID)
+	if err != nil {
+		return err
+	}
+	maxBytes := mediaFetchLimit(accountMax, provider.Capabilities().MaxMediaBytes)
+	stored, err := s.media.SaveReader(accountID, conversationID, mime, firstNonEmpty(meta.FileName, deref(d.FileName)), rc, maxBytes)
 	if err != nil {
 		return err
 	}

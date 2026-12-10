@@ -1,9 +1,7 @@
 package evolution
 
 import (
-	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -71,8 +69,8 @@ func New(envBaseURL, envAPIKey string, logger ...*slog.Logger) *Provider {
 func (p *Provider) ID() string { return providerID }
 
 // Capabilities: a Evolution (WhatsApp/Baileys) NAO tem templates nem janela de 24h (isso e
-// so Meta Cloud — F11). Suporta reacao/sticker/grupo. Teto de midia conservador (o WhatsApp
-// aceita ~64-100MB por tipo; a UI degrada por numero — canonico §12 risco 2).
+// so Meta Cloud — F11). Suporta reacao/sticker/grupo. O teto de midia e o do adapter
+// (maxProviderMediaBytes, download em streaming); o limite efetivo e o da conta.
 func (p *Provider) Capabilities() channel.Capabilities {
 	return channel.Capabilities{
 		SupportsTemplates: false,
@@ -80,7 +78,7 @@ func (p *Provider) Capabilities() channel.Capabilities {
 		SupportsReaction:  true,
 		SupportsSticker:   true,
 		SupportsGroups:    true,
-		MaxMediaBytes:     60 << 20, // 60 MiB
+		MaxMediaBytes:     maxProviderMediaBytes,
 	}
 }
 
@@ -105,6 +103,20 @@ func (p *Provider) FetchGroupMetadata(ctx context.Context, cred channel.Credenti
 		return channel.GroupMetadata{}, errors.New("evolution: resposta sem nome de grupo")
 	}
 	return channel.GroupMetadata{JID: jid, Name: name}, nil
+}
+
+// FetchProfilePicture devolve a URL (CDN do WhatsApp, expira em dias) da foto do contato ou
+// grupo. Sem foto ou foto privada => "" sem erro.
+func (p *Provider) FetchProfilePicture(ctx context.Context, cred channel.Credentials, instanceName, jid string) (string, error) {
+	target := strings.TrimSpace(jid)
+	if target == "" {
+		return "", errors.New("evolution: jid vazio")
+	}
+	c, err := p.clientFor(cred)
+	if err != nil {
+		return "", err
+	}
+	return c.fetchProfilePictureURL(ctx, instanceName, target)
 }
 
 func groupNameFromResponse(raw json.RawMessage) string {
@@ -157,7 +169,8 @@ func (p *Provider) SendMessage(ctx context.Context, cred channel.Credentials, ou
 	if err != nil {
 		return channel.SendResult{}, err
 	}
-	number := strings.TrimSpace(out.ToPhone)
+	// Grupo nao tem telefone: a Evolution aceita o JID do grupo (...@g.us) em `number`.
+	number := firstNonEmpty(strings.TrimSpace(out.ToPhone), strings.TrimSpace(out.ToExternalID))
 	if number == "" {
 		return channel.SendResult{}, errors.New("evolution: numero de destino vazio")
 	}
@@ -178,7 +191,7 @@ func (p *Provider) SendMessage(ctx context.Context, cred channel.Credentials, ou
 		return channel.SendResult{ExternalMessageID: res.externalID(), Status: "SENT"}, nil
 	}
 
-	res, err := c.sendMedia(ctx, out.InstanceName, mediaSend{
+	send := mediaSend{
 		Number:    number,
 		MediaType: mediaTypeFor(msgType),
 		Media:     out.MediaURL,
@@ -186,7 +199,18 @@ func (p *Provider) SendMessage(ctx context.Context, cred channel.Credentials, ou
 		FileName:  out.MediaFileName,
 		Caption:   firstNonEmpty(out.MediaCaption, out.Content),
 		Quoted:    quoted,
-	})
+	}
+	if out.MediaPrivate {
+		// URL interna assinada (http://api:8080/...): a Evolution nao aceita URL sem TLD e nao
+		// deve depender da rede interna. O back baixa e entrega o arquivo no proprio corpo.
+		source, srcErr := openPrivateMedia(ctx, c.mediaHTTP(), out.MediaURL)
+		if srcErr != nil {
+			return channel.SendResult{Status: "FAILED"}, srcErr
+		}
+		defer func() { _ = source.Close() }()
+		send.Media, send.Source = "", source
+	}
+	res, err := c.sendMedia(ctx, out.InstanceName, send)
 	if err != nil {
 		return channel.SendResult{Status: "FAILED"}, err
 	}
@@ -194,7 +218,8 @@ func (p *Provider) SendMessage(ctx context.Context, cred channel.Credentials, ou
 }
 
 // DownloadMedia baixa a midia via getBase64FromMediaMessage e devolve um ReadCloser sobre os
-// bytes decodificados. A base64 crua NUNCA vai a log.
+// bytes decodificados, gravados em arquivo temporario (removido no Close). A base64 crua
+// NUNCA vai a log nem e carregada inteira em memoria.
 func (p *Provider) DownloadMedia(ctx context.Context, cred channel.Credentials, ref channel.MediaRef) (io.ReadCloser, channel.MediaMeta, error) {
 	c, err := p.clientFor(cred)
 	if err != nil {
@@ -204,20 +229,16 @@ func (p *Provider) DownloadMedia(ctx context.Context, cred channel.Credentials, 
 	if id == "" {
 		return nil, channel.MediaMeta{}, errors.New("evolution: id da mensagem de midia vazio")
 	}
-	res, err := c.getBase64(ctx, ref.InstanceName, id)
+	file, res, size, err := c.downloadMediaToTemp(ctx, ref.InstanceName, id, maxProviderMediaBytes)
 	if err != nil {
 		return nil, channel.MediaMeta{}, err
-	}
-	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(res.Base64))
-	if err != nil {
-		return nil, channel.MediaMeta{}, errors.New("evolution: midia retornada nao e base64 valida")
 	}
 	meta := channel.MediaMeta{
 		MimeType:  strings.TrimSpace(res.MimeType),
 		FileName:  strings.TrimSpace(res.FileName),
-		SizeBytes: int64(len(raw)),
+		SizeBytes: size,
 	}
-	return io.NopCloser(bytes.NewReader(raw)), meta, nil
+	return tempMediaFile{file}, meta, nil
 }
 
 // ============================================================================

@@ -23,6 +23,15 @@ describe("quando usar o refresh suave", () => {
     }
   );
 
+  it("conferencia periodica (soft) usa o suave, mas nunca quando ha evento de escopo", () => {
+    expect(canUseSoftRefresh({ soft: true, accessState: "resolved-nonempty" })).toBe(true);
+    expect(
+      canUseSoftRefresh({ soft: true, event: { reason: "access_scope_changed" }, accessState: "resolved-nonempty" })
+    ).toBe(false);
+    expect(canUseSoftRefresh({ soft: true, accessState: "loading" })).toBe(false);
+    expect(canUseSoftRefresh({ soft: true, clearAll: true, accessState: "resolved-nonempty" })).toBe(false);
+  });
+
   it("troca de conta, invalidacao em voo e acesso nao resolvido usam o completo", () => {
     expect(canUseSoftRefresh({ ...ok, clearAll: true })).toBe(false);
     expect(canUseSoftRefresh({ ...ok, invalidateInFlight: true })).toBe(false);
@@ -111,6 +120,20 @@ describe("guarda: acesso fail-closed so cai em loading em pontos revisados", () 
   it("os eventos de mensagem nao chamam o loader de instancias fora do refresh completo", () => {
     const text = readFileSync(join(dir, "useOmnichannelSoftRefresh.ts"), "utf8");
     expect(text).not.toMatch(/loadAccessibleWhatsAppInstances|whatsappInstanceAccessState|loadWhatsAppStatus/);
+  });
+
+  it("conferencias periodicas (batimento, volta para a aba, fallback) sao sempre suaves", () => {
+    const text = readFileSync(join(dir, "useOmnichannelInboxRealtime.ts"), "utf8");
+    const calls: string[] = [...(text.match(/refreshAuthorizedState\(\{[^}]*\}\)/g) ?? [])];
+    expect(calls.length).toBeGreaterThanOrEqual(3);
+    for (const call of calls.filter((c) => !c.includes("...refreshOptions"))) {
+      expect(call).toContain("soft: true");
+    }
+  });
+
+  it("o socket aplica o evento por usuario antes de cair na invalidacao", () => {
+    const text = readFileSync(join(dir, "useOmnichannelInboxRealtime.ts"), "utf8");
+    expect(text).toMatch(/if \(payloadApplier\?\.handle\(envelope\)\) return/);
   });
 
   it("o refresh suave nunca puxa paginas antigas (isso jogava a conversa aberta para cima)", () => {

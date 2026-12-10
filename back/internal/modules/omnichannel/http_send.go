@@ -30,10 +30,43 @@ func RegisterSendRoutes(mux *http.ServeMux, send *SendService, media *MediaServi
 	}
 	mux.Handle("POST /v1/omnichannel/conversations/{id}/messages", wrap(handleSendMessage(send)))
 	mux.Handle("GET /v1/omnichannel/conversations/{id}/ai-reply-draft", wrap(handleGetAIReplyDraft(send)))
+	mux.Handle("GET /v1/omnichannel/conversations/{id}/channel-state", wrap(handleConversationChannelState(send)))
+	mux.Handle("GET /v1/omnichannel/conversations/{id}/templates", wrap(handleConversationTemplates(send)))
 	mux.Handle("POST /v1/omnichannel/conversations/{id}/ai-reply-drafts/{draftId}/dismiss", wrap(handleDismissAIReplyDraft(send)))
 	mux.Handle("GET /v1/omnichannel/conversations/{cid}/messages/{mid}/media", wrap(handleGetMedia(media)))
 	mux.Handle("GET /v1/omnichannel/conversations/{cid}/messages/{mid}/media/analyses", wrap(handleListMediaAnalyses(media)))
 	mux.Handle("POST /v1/omnichannel/conversations/{cid}/messages/{mid}/media/retry", wrap(handleRetryMedia(media)))
+	mux.Handle("POST /v1/omnichannel/conversations/{cid}/messages/{mid}/resend", wrap(handleResendMessage(send)))
+}
+
+func handleConversationChannelState(svc *SendService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		accountID, principal, ok := sendPrincipalScope(w, r)
+		if !ok {
+			return
+		}
+		view, err := svc.ChannelState(r.Context(), accountID, principal, r.PathValue("id"))
+		if err != nil {
+			writeSendError(w, r, err)
+			return
+		}
+		httpapi.WriteJSON(w, http.StatusOK, view)
+	}
+}
+
+func handleConversationTemplates(svc *SendService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		accountID, principal, ok := sendPrincipalScope(w, r)
+		if !ok {
+			return
+		}
+		items, err := svc.ConversationTemplates(r.Context(), accountID, principal, r.PathValue("id"))
+		if err != nil {
+			writeSendError(w, r, err)
+			return
+		}
+		httpapi.WriteJSON(w, http.StatusOK, map[string]any{"items": items})
+	}
 }
 
 func handleGetAIReplyDraft(svc *SendService) http.HandlerFunc {
@@ -117,8 +150,12 @@ func handleSendMessage(svc *SendService) http.HandlerFunc {
 			return
 		}
 		var in SendMessageInput
-		if err := decodeSendBody(w, r, &in); err != nil {
-			httpapi.WriteError(w, r, http.StatusBadRequest, "invalid_body", "Body invalido.")
+		uploadPath, err := readSendInput(svc, w, r, accountID, &in)
+		if uploadPath != "" {
+			defer svc.media.removeUpload(uploadPath)
+		}
+		if err != nil {
+			writeSendInputError(w, r, err)
 			return
 		}
 		view, _, err := svc.SendMessage(r.Context(), accountID, principal, r.PathValue("id"), in)
@@ -128,6 +165,31 @@ func handleSendMessage(svc *SendService) http.HandlerFunc {
 		}
 		httpapi.WriteJSON(w, http.StatusOK, view)
 	}
+}
+
+// readSendInput le o corpo do envio: multipart (arquivo direto, spool em disco com o teto da
+// conta; o front usa este formato para qualquer midia) ou JSON (texto/mediaUrl). Devolve o
+// caminho do spool, que o caller remove ao final com ou sem erro.
+func readSendInput(svc *SendService, w http.ResponseWriter, r *http.Request, accountID string, in *SendMessageInput) (string, error) {
+	if isMultipartRequest(r) {
+		return svc.receiveMultipartSend(w, r, accountID, in)
+	}
+	if err := decodeSendBody(w, r, in); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			return "", ErrMediaTooLarge
+		}
+		return "", ErrInvalidBody
+	}
+	return "", nil
+}
+
+func writeSendInputError(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, ErrInvalidBody) {
+		httpapi.WriteError(w, r, http.StatusBadRequest, "invalid_body", "Body invalido.")
+		return
+	}
+	writeSendError(w, r, err)
 }
 
 // sendPrincipalScope devolve o Principal autenticado cuja membership na conta ja foi

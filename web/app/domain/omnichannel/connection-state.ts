@@ -16,9 +16,9 @@ export function whatsappProviderLabel(provider?: string): string {
     case 'mock':
       return 'Conexão simulada'
     case 'evolution':
-      return 'Piloto Evolution'
+      return 'WhatsApp por QR'
     case 'meta_whatsapp_cloud':
-      return 'WhatsApp Cloud'
+      return 'API oficial do WhatsApp'
     default:
       return 'WhatsApp'
   }

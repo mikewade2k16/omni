@@ -7,6 +7,7 @@ import type {
   MessageType,
 } from "~/types";
 import { canUseSoftRefresh, createSoftRefresher } from "~/composables/omnichannel/useOmnichannelSoftRefresh";
+import { dropMatchingOptimistic } from "~/composables/omnichannel/useOmnichannelRealtimePayload";
 import { useOmnichannelInboxRealtime } from "~/composables/omnichannel/useOmnichannelInboxRealtime";
 import {
   refreshAuthorizedActiveConversation,
@@ -99,7 +100,7 @@ export function useOmnichannelInbox() {
   const { user, token, tenantSlug, logout: performLogout, syncSessionFromToken } = useAdminSession();
   const sessionSimulation = useSessionSimulationStore();
   const accountStore = useCoreAccountStore();
-  const { apiFetch } = useApi();
+  const { apiFetch, apiUpload } = useApi();
   const scopeInvalidation = useOmnichannelScopeInvalidation();
   const composeConversation = ref<Conversation | null>(null);
   let conversationFilterDebounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1083,6 +1084,15 @@ export function useOmnichannelInbox() {
     updateConversationPreviewFromMessage(normalized);
   }
 
+  // Evento por usuario do WS: a conversa e a mensagem ja vem no escopo deste usuario.
+  function applyRealtimeMessage(messageEntry: Message) {
+    const normalized = normalizeMessage(messageEntry);
+    if (visibleMessagesConversationId.value === normalized.conversationId) {
+      messages.value = dropMatchingOptimistic(messages.value, normalized);
+    }
+    reconcileAuthoritativeMessage(normalized);
+  }
+
   const { reconcilePendingMessageStatus } = useOmnichannelInboxPendingStatus({
     messages,
     fetchMessagesPage,
@@ -1248,9 +1258,11 @@ export function useOmnichannelInbox() {
     event?: OmnichannelScopeInvalidationEvent | null;
     invalidateInFlight?: boolean;
     clearAll?: boolean;
+    soft?: boolean;
   } = {}) {
     if (canUseSoftRefresh({
       event: optionsArg.event,
+      soft: optionsArg.soft,
       clearAll: optionsArg.clearAll,
       invalidateInFlight: optionsArg.invalidateInFlight,
       accessState: whatsappInstanceAccessState.value
@@ -1386,6 +1398,7 @@ export function useOmnichannelInbox() {
     sendError,
     messages,
     apiFetch,
+    apiUpload,
     buildReplyMetadata,
     buildOutboundLinkPreviewMetadata,
     findGroupParticipantForMention,
@@ -1457,7 +1470,11 @@ export function useOmnichannelInbox() {
   } = useOmnichannelInboxRealtime({
     token,
     loadWhatsAppStatus,
-    bootstrapAuthorizedState: refreshAuthorizedScope
+    bootstrapAuthorizedState: refreshAuthorizedScope,
+    realtimePayloadHandlers: {
+      upsertConversation,
+      applyMessage: applyRealtimeMessage
+    }
   });
 
   const {

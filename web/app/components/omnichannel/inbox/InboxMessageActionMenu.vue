@@ -45,7 +45,7 @@ const actionItems = computed(() => [[
 <template>
   <div class="chat-message-actions">
     <UDropdownMenu :items="reactionItems" :content="{ side: 'top', align: 'end', sideOffset: 8 }">
-      <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-smile" :disabled="!canManageConversation" />
+      <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-smile" aria-label="Reagir" :disabled="!canManageConversation" />
     </UDropdownMenu>
 
     <UDropdownMenu :items="actionItems" :content="{ side: 'top', align: 'end', sideOffset: 8 }">
@@ -54,6 +54,7 @@ const actionItems = computed(() => [[
         color="neutral"
         variant="ghost"
         icon="i-lucide-chevron-down"
+        aria-label="Mais ações da mensagem"
         :disabled="!canManageConversation"
       />
     </UDropdownMenu>

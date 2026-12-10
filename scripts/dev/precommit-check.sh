@@ -114,6 +114,23 @@ else
   echo "nada a checar"
 fi
 
+# Isolamento do realtime (mensagem de um cliente nunca chega a outro): fan-out real + schema
+# real num banco descartavel, comparado com o REST. So roda se o realtime ou a visibilidade mudou.
+omni_rt=0
+for f in "${files[@]}"; do
+  case "$f" in back/internal/modules/realtime/* | back/internal/modules/omnichannel/realtime_* | \
+    back/internal/modules/omnichannel/store_postgres_scope.go | back/internal/modules/omnichannel/access_scope.go | \
+    back/internal/modules/omnichannel/store_instance_grants.go | back/internal/modules/omnichannel/store_postgres.go | \
+    back/internal/modules/omnichannel/store_postgres_routing.go) omni_rt=1 ;; esac
+done
+step "Isolamento do realtime do omnichannel (banco real)"
+if [ "$omni_rt" -eq 1 ]; then
+  bash scripts/dev/test-realtime-isolation.sh >/dev/null 2>&1 \
+    && echo "ok" || fail "isolamento do realtime (bash scripts/dev/test-realtime-isolation.sh)"
+else
+  echo "nada a checar"
+fi
+
 printf '\n'
 if [ "${#failures[@]}" -gt 0 ]; then
   echo "FALHOU (${#failures[@]}):"

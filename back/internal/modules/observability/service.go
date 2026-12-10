@@ -21,10 +21,11 @@ var (
 )
 
 type Service struct {
-	store   *Store
-	runtime *platformobs.Runtime
-	env     string
-	alerts  *Alerts
+	store      *Store
+	runtime    *platformobs.Runtime
+	env        string
+	alerts     *Alerts
+	trendCache statusTrendCache
 }
 
 func NewService(store *Store, runtime *platformobs.Runtime, env string) *Service {

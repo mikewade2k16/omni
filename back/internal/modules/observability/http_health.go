@@ -38,6 +38,11 @@ func (h *httpHandler) health(w http.ResponseWriter, r *http.Request) {
 	respond(w, r, data, err)
 }
 
+func (h *httpHandler) status(w http.ResponseWriter, r *http.Request) {
+	data, err := h.service.Status(r.Context())
+	respond(w, r, data, err)
+}
+
 func (h *httpHandler) security(w http.ResponseWriter, r *http.Request) {
 	data, err := h.service.Security(r.Context())
 	respond(w, r, data, err)

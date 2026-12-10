@@ -411,7 +411,7 @@ services:
       start_period: 10s
 
   waha:
-    image: devlikeapro/waha:gows-2026.7.1
+    image: devlikeapro/waha:gows-2026.11.1
     profiles: ["automation"]
     restart: unless-stopped
     mem_limit: ${AUTOMATION_WAHA_MEMORY_LIMIT:-2g}

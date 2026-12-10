@@ -112,6 +112,7 @@ func (m *Module) Build(deps modules.Dependencies) (modules.Handle, error) {
 		m.plusPorts.LLM = llm.New(deps.Logger)
 	}
 	m.handle.plus = NewPlusService(m.handle.assistant, m.plusPorts, deps.Logger)
+	registerPlusAIHealth(deps.Pool)
 	m.handle.accessChat.orchestrator = &ConversationOrchestrator{plus: m.handle.plus}
 	return m.handle, nil
 }

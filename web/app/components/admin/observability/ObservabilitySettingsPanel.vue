@@ -2,6 +2,7 @@
 import ObservabilitySettingsAlerts from '~/components/admin/observability/ObservabilitySettingsAlerts.vue'
 import ObservabilitySettingsEmail from '~/components/admin/observability/ObservabilitySettingsEmail.vue'
 import ObservabilitySettingsWeekly from '~/components/admin/observability/ObservabilitySettingsWeekly.vue'
+import ObservabilitySettingsVPS from '~/components/admin/observability/ObservabilitySettingsVPS.vue'
 import ObservabilityState from '~/components/admin/observability/ObservabilityState.vue'
 import { useObservabilitySettings } from '~/composables/useObservabilitySettings'
 
@@ -46,6 +47,11 @@ const { settings, loading, error, load, save, previewEmail, weeklyPreview, weekl
           :preview="weeklyPreview"
           :send="weeklySend"
           :reload="load"
+        />
+        <ObservabilitySettingsVPS
+          v-if="settings.vpsReports"
+          :settings="settings"
+          :save="(key, value) => save(key, value)"
         />
       </template>
     </ObservabilityState>

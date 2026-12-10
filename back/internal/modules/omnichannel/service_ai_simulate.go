@@ -47,6 +47,7 @@ func (s *AIService) Simulate(ctx context.Context, accountID string, p auth.Princ
 	exec, err := s.runTriage(ctx, triageParams{
 		AccountID: accountID, Agent: agent, Version: version,
 		History: in.Messages, ContactName: contactName, MergeToConv: false,
+		FunnelState: normalizeSimFunnelState(in.Funnel),
 	})
 	if err != nil {
 		return SimulateView{}, err
@@ -59,6 +60,7 @@ func (s *AIService) Simulate(ctx context.Context, accountID string, p auth.Princ
 		Output: jsonOrEmpty(exec.OutputJSON), SchemaVersion: version.SchemaVersion,
 		Valid: exec.Valid, ValidationErrors: exec.ValidationErrors,
 		ExtractedFields: exec.Output.ExtractedFields,
+		ReplyDraft:      exec.Output.ReplyDraft, Funnel: exec.Output.Funnel,
 		Usage: SimUsage{
 			PromptTokens: exec.Usage.PromptTokens, CompletionTokens: exec.Usage.CompletionTokens,
 			TotalTokens: exec.Usage.TotalTokens, CostUSD: exec.CostUSD,
@@ -129,4 +131,24 @@ func lastContactText(history []SimMessage) string {
 		}
 	}
 	return ""
+}
+
+// normalizeSimFunnelState limpa o estado vindo do painel (so etapa, status e valores).
+func normalizeSimFunnelState(state *FunnelPromptState) *FunnelPromptState {
+	if state == nil || strings.TrimSpace(state.StageKey) == "" {
+		return nil
+	}
+	out := &FunnelPromptState{StageKey: strings.TrimSpace(state.StageKey), Status: "open", Fields: map[string]FunnelFieldValue{}}
+	if state.Status == "won" || state.Status == "lost" {
+		out.Status = state.Status
+	}
+	for key, value := range state.Fields {
+		if len(out.Fields) >= funnelMaxFieldsTotal {
+			break
+		}
+		if funnelKeyPattern.MatchString(key) && strings.TrimSpace(value.Value) != "" {
+			out.Fields[key] = FunnelFieldValue{Value: truncateRunes(strings.TrimSpace(value.Value), funnelFieldValueMax), Source: "user"}
+		}
+	}
+	return out
 }

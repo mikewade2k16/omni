@@ -77,6 +77,7 @@ func handleListConversations(svc *Service) http.HandlerFunc {
 			Search: search, Channel: q.Get("channel"), Status: q.Get("status"),
 			InstanceID: strings.TrimSpace(q.Get("instanceId")), QueueID: strings.TrimSpace(q.Get("queueId")),
 			ResponsibleID: strings.TrimSpace(firstNonEmpty(q.Get("responsibleId"), q.Get("assignedToId"))),
+			Sort:          q.Get("sort"),
 		})
 		if err != nil {
 			writeServiceError(w, r, err)

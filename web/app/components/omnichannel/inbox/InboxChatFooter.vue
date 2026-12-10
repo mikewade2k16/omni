@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ref } from "vue";
+import InboxCloudWindowBar from "./InboxCloudWindowBar.vue";
 import InboxChatComposerActions from "./InboxChatComposerActions.vue";
 import InboxChatComposerAttachmentMenu from "./InboxChatComposerAttachmentMenu.vue";
 import InboxChatComposerEmojiMenu from "./InboxChatComposerEmojiMenu.vue";
@@ -188,6 +190,10 @@ const {
   "getReplyTargetText",
   "formatFileSize"
 ]);
+
+// API oficial com a janela de 24 h fechada: o campo livre some e o InboxCloudWindowBar
+// oferece o envio de modelo aprovado (o back recusaria texto livre).
+const cloudWindowClosed = ref(false);
 </script>
 
 <template>
@@ -223,7 +229,15 @@ const {
       }"
     />
 
-    <div v-if="!isRecording" class="chat-composer">
+    <InboxCloudWindowBar
+      v-if="activeConversation && activeConversation.channel === 'WHATSAPP'"
+      :conversation-id="activeConversation.id"
+      :refresh-key="activeConversation.lastMessageAt"
+      :can-reply="Boolean(canManageConversation) && !isComposerReadOnly"
+      @update:closed="cloudWindowClosed = $event"
+    />
+
+    <div v-if="!isRecording && !cloudWindowClosed" class="chat-composer">
       <InboxChatComposerAttachmentMenu
         v-bind="{
           activeConversation,

@@ -254,6 +254,9 @@ function submit(): void {
 }
 
 .profile-field select {
+  /* Sem largura fixa o select nativo cresce com a maior opcao e vaza do drawer. */
+  width: 100%;
+  min-width: 0;
   min-height: 38px;
   padding: 0 0.65rem;
   border: 1px solid var(--line-soft);

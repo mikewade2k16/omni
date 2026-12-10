@@ -821,3 +821,9 @@ zera `long_memory` de todos os contatos da automacao — sem reimport de workflo
 ## Runtime Finance (2026-11-02)
 
 `ResolveAssistantSettings` resolve credencial canônica account-scoped e modelo para a configuração independente do Finance. Não regrava nem herda a configuração global do Omni. Nunca serializar `APIKey` em respostas públicas.
+
+## Saúde da IA (alerta `ai_down`, 2026-12-09)
+
+`N8NClient.Ask` (Omni Chat) registra o resultado em `platform/aihealth` (fonte
+`automation_omni_chat`); "não configurado" não conta. O robô de WhatsApp não é coberto: o LLM
+roda dentro do workflow n8n e o Go não vê a falha.

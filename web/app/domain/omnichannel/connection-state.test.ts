@@ -21,7 +21,7 @@ describe('estado real da conexão WhatsApp', () => {
     )
     expect(isRealWhatsAppConnected({ ...status, provider: 'evolution', isActive: true })).toBe(true)
     expect(whatsappProviderLabel('mock')).toBe('Conexão simulada')
-    expect(whatsappProviderLabel('meta_whatsapp_cloud')).toBe('WhatsApp Cloud')
+    expect(whatsappProviderLabel('meta_whatsapp_cloud')).toBe('API oficial do WhatsApp')
     expect(whatsappProviderLabel()).toBe('WhatsApp')
   })
 

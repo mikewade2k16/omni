@@ -87,6 +87,7 @@ type inboundMessageWrite struct {
 	SocialParentID       string
 	SocialIsLive         bool
 	SocialReplyExpiresAt *time.Time
+	AdReferral           *channel.AdReferral
 }
 
 type inboundStatusWrite struct {
@@ -418,7 +419,7 @@ func (s *Store) writeInboundMessage(ctx context.Context, tx pgx.Tx, w inboundWri
 		// message and is monotonic under retries/out-of-order delivery.
 		if _, err := tx.Exec(ctx, `insert into messaging.channel_windows
 			(account_id, conversation_id, provider, window_kind, opened_at, expires_at, source_message_id)
-			values ($1::uuid, $2::uuid, $3, 'customer_service', $4, $4 + interval '24 hours', $5::uuid)
+			values ($1::uuid, $2::uuid, $3, 'customer_service', $4::timestamptz, $4::timestamptz + interval '24 hours', $5::uuid)
 			on conflict (account_id, conversation_id, provider, window_kind) do update
 			set opened_at = greatest(channel_windows.opened_at, excluded.opened_at),
 				expires_at = greatest(channel_windows.expires_at, excluded.expires_at),
@@ -487,19 +488,26 @@ func (s *Store) writeInboundMessage(ctx context.Context, tx pgx.Tx, w inboundWri
 		if w.Provider == "instagram" && (m.SocialEventKind == "comment" || m.SocialEventKind == "mention") {
 			touchpointKind = "instagram_" + m.SocialEventKind
 		}
+		sourceRef, campaignID, touchMeta := "", "", []byte(`{}`)
+		if ref := m.AdReferral; ref != nil {
+			// Anuncio Click-to-WhatsApp: a origem vira atribuicao de campanha no CRM/funil.
+			touchpointKind, sourceRef, campaignID = "ad_click", ref.SourceURL, ref.SourceID
+			touchMeta, _ = json.Marshal(map[string]string{"sourceType": ref.SourceType, "headline": ref.Headline,
+				"body": ref.Body, "ctwaClid": ref.CTWAClid})
+		}
 		_, err = tx.Exec(ctx, `insert into messaging.contact_touchpoints
 			(account_id, contact_id, conversation_id, message_id, channel, provider,
 			 external_event_id, source_kind, occurred_at, client_account_id,
-			 channel_client_binding_id, client_binding_state)
+			 channel_client_binding_id, client_binding_state, source_ref, campaign_id, metadata)
 			values (
 				$1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, nullif($7,''), $8, $9,
-				nullif($10,'')::uuid, nullif($11,'')::uuid, $12
+				nullif($10,'')::uuid, nullif($11,'')::uuid, $12, nullif($13,''), nullif($14,''), $15::jsonb
 			)
 			on conflict (account_id, provider, external_event_id)
 				where external_event_id is not null and external_event_id <> '' do nothing`,
 			w.AccountID, contactID, conversationID, messageID, m.Channel, w.Provider,
 			w.ExternalEventID, touchpointKind, m.OccurredAt, conversationClientID,
-			conversationBindingID, conversationBindingState)
+			conversationBindingID, conversationBindingState, sourceRef, campaignID, string(touchMeta))
 		if err != nil {
 			return "", "", false, err
 		}

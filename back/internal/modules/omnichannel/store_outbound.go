@@ -378,6 +378,11 @@ func scanOutboundSendData(row rowScanner) (outboundSendData, error) {
 			d.TemplateName = strings.TrimSpace(aiMeta.WhatsAppTemplate.Name)
 			d.TemplateLanguage = strings.TrimSpace(aiMeta.WhatsAppTemplate.Language)
 			d.TemplateParameters = append([]string(nil), aiMeta.WhatsAppTemplate.Parameters...)
+			// A mensagem e gravada como TEXT (preview legivel no inbox; o schema so aceita os 5
+			// tipos canonicos). Para o provider e para a politica da janela ela e um TEMPLATE.
+			if d.TemplateName != "" {
+				d.MessageType = "TEMPLATE"
+			}
 		}
 	}
 	d.CredentialConfig = decodeStringMap(credentialConfig)
@@ -663,12 +668,12 @@ func isDeliveryTimeAfter(candidate, current *time.Time) bool {
 
 // MarkMessageFailed transiciona a mensagem para FAILED (falha terminal do envio). Devolve o
 // updated_at para o message.updated.
-func (s *Store) MarkMessageFailed(ctx context.Context, accountID, messageID string) (time.Time, error) {
+func (s *Store) MarkMessageFailed(ctx context.Context, accountID, messageID, errorCode string) (time.Time, error) {
 	var updatedAt time.Time
 	err := s.pool.QueryRow(ctx, `update messaging.messages
-		set status = 'FAILED', updated_at = now()
+		set status = 'FAILED', provider_error_code = coalesce(nullif($3,''), provider_error_code), updated_at = now()
 		where id = $1::uuid and account_id = $2::uuid returning updated_at`,
-		messageID, accountID).Scan(&updatedAt)
+		messageID, accountID, errorCode).Scan(&updatedAt)
 	return updatedAt, err
 }
 

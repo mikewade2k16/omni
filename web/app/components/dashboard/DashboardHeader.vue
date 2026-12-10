@@ -5,6 +5,7 @@ import AppSelectField from '~/components/ui/AppSelectField.vue'
 import DashboardThemeSwitcher from '~/components/dashboard/DashboardThemeSwitcher.vue'
 import DashboardHeaderNav from '~/components/dashboard/DashboardHeaderNav.vue'
 import DashboardHeaderProfileMenu from '~/components/dashboard/DashboardHeaderProfileMenu.vue'
+import DashboardHeaderSearch from '~/components/dashboard/DashboardHeaderSearch.vue'
 import DashboardHeaderDrawer from '~/components/dashboard/DashboardHeaderDrawer.vue'
 import SystemNotificationsDropdown from '~/components/notifications/SystemNotificationsDropdown.vue'
 import CoreAccountSwitcher from '../../../layers/core/components/CoreAccountSwitcher.vue'
@@ -103,6 +104,11 @@ function handleProfileChange(value) {
               :show-leading-icon="false"
               compact
               @update:model-value="handleProfileChange"
+            />
+            <DashboardHeaderSearch
+              v-if="isAuthenticated"
+              :active-workspace="activeWorkspace"
+              :allowed-workspaces="allowedWorkspaces"
             />
             <DashboardThemeSwitcher />
             <SystemNotificationsDropdown v-if="isAuthenticated" />

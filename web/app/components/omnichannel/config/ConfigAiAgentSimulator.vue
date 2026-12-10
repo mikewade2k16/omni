@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import AppPanelButton from '~/components/ui/AppPanelButton.vue'
 import AppSelectField from '~/components/ui/AppSelectField.vue'
 import { useAuthStore } from '~/stores/auth'
@@ -8,9 +8,15 @@ import { createApiRequest, getApiErrorMessage } from '~/utils/api-client'
 import { simulateAgent } from '~/domain/omnichannel/config-api'
 import type {
   OmniAgentVersion,
+  OmniFunnelFieldValue,
   OmniSimMessage,
   OmniSimulateResult,
 } from '~/domain/omnichannel/config-types'
+import {
+  funnelConfigFromVersion,
+  funnelFieldLabel,
+  funnelStageName,
+} from '~/domain/omnichannel/funnel'
 
 // Simulador mínimo (F9 C9.7). Manda messages[] (histórico) — é o que exercita a triagem.
 // versionId ausente = versão publicada; para testar ANTES de publicar, escolha o rascunho.
@@ -20,6 +26,7 @@ import type {
 const props = defineProps<{
   agentId: string
   versions: OmniAgentVersion[]
+  activeVersionId?: string | null
   disabled?: boolean
 }>()
 
@@ -48,6 +55,65 @@ const versionOptions = computed(() => [
     meta: `${v.provider}/${v.model}`,
   })),
 ])
+
+// Funil da versao em teste: o administrador escolhe a etapa atual e os dados ja coletados
+// para exercitar cada fase sem conversa real. "Aplicar proposta" avanca o estado como o Go faria.
+const testedVersion = computed(
+  () =>
+    props.versions.find((v) => v.id === versionId.value) ||
+    props.versions.find((v) => v.id === props.activeVersionId) ||
+    null,
+)
+const funnel = computed(() => funnelConfigFromVersion(testedVersion.value?.funnelConfig))
+const funnelActive = computed(() => funnel.value.enabled && funnel.value.stages.length > 0)
+const funnelStage = ref('')
+const funnelFields = ref<Record<string, string>>({})
+const funnelStageOptions = computed(() => [
+  { value: 'none', label: 'Lead novo (sem card)' },
+  ...funnel.value.stages.map((stage) => ({ value: stage.key, label: stage.name })),
+])
+const funnelFieldDefs = computed(() => funnel.value.stages.flatMap((stage) => stage.extract))
+watch(funnel, () => {
+  funnelStage.value = ''
+  funnelFields.value = {}
+})
+
+function funnelState() {
+  if (!funnelActive.value || !funnelStage.value) return undefined
+  const stage = funnel.value.stages.find((item) => item.key === funnelStage.value)
+  const fields: Record<string, OmniFunnelFieldValue> = {}
+  for (const [key, value] of Object.entries(funnelFields.value)) {
+    if (value.trim()) fields[key] = { value: value.trim(), source: 'user' }
+  }
+  return {
+    stageKey: funnelStage.value,
+    status: (stage?.kind || 'open') as 'open' | 'won' | 'lost',
+    fields,
+  }
+}
+
+const proposal = computed(() => result.value?.funnel || null)
+const proposalFields = computed(() =>
+  Object.entries(proposal.value?.fields || {}).map(([key, item]) => ({
+    key,
+    label: funnelFieldLabel(funnel.value, key),
+    value: item.value,
+    evidence: item.evidence || '',
+    blocked: Boolean(funnelFields.value[key]?.trim()),
+  })),
+)
+
+function applyProposal(): void {
+  const p = proposal.value
+  if (!p) return
+  const next = { ...funnelFields.value }
+  for (const [key, item] of Object.entries(p.fields || {})) {
+    if (!next[key]?.trim()) next[key] = item.value
+  }
+  funnelFields.value = next
+  if (p.stageKey) funnelStage.value = p.stageKey
+  else if (!funnelStage.value) funnelStage.value = funnel.value.stages[0]?.key || ''
+}
 
 const canRun = computed(
   () => !props.disabled && !running.value && messages.value.some((m) => m.text.trim()),
@@ -92,6 +158,7 @@ async function run(): Promise<void> {
       versionId: versionId.value || undefined,
       messages: payload,
       contact: contactName.value.trim() ? { name: contactName.value.trim() } : undefined,
+      funnel: funnelState(),
     })
   } catch (error) {
     // 409 acionável (ai_limit_exceeded / ai_provider_not_configured) chega com mensagem própria.
@@ -123,6 +190,32 @@ async function run(): Promise<void> {
         <input v-model="contactName" class="cfg-input" type="text" :disabled="disabled" />
       </label>
     </div>
+
+    <section v-if="funnelActive" class="cfg-sim__funnel">
+      <span class="cfg-field__label">Estado do funil antes desta mensagem</span>
+      <div class="cfg-grid">
+        <AppSelectField
+          class="cfg-field"
+          label="Etapa atual"
+          :model-value="funnelStage || 'none'"
+          :options="funnelStageOptions"
+          :disabled="disabled"
+          @update:model-value="funnelStage = $event === 'none' ? '' : String($event)"
+        />
+      </div>
+      <div v-if="funnelStage && funnelFieldDefs.length" class="cfg-grid">
+        <label v-for="field in funnelFieldDefs" :key="field.key" class="cfg-field">
+          <span class="cfg-field__label">{{ field.label }} (já sabemos)</span>
+          <input
+            v-model="funnelFields[field.key]"
+            class="cfg-input"
+            type="text"
+            placeholder="vazio = a IA ainda precisa descobrir"
+            :disabled="disabled"
+          />
+        </label>
+      </div>
+    </section>
 
     <div class="cfg-sim__msgs">
       <span class="cfg-field__label">Histórico da conversa</span>
@@ -164,6 +257,39 @@ async function run(): Promise<void> {
           {{ result.valid ? 'Saída válida' : 'Saída inválida' }}
         </span>
         <span class="cfg-sim__badge is-muted">esquema {{ result.schemaVersion || '—' }}</span>
+      </div>
+
+      <div v-if="result.replyDraft" class="cfg-sim__reply">
+        <span class="cfg-field__label">A IA responderia (não enviado)</span>
+        <p>{{ result.replyDraft }}</p>
+      </div>
+
+      <div v-if="funnelActive" class="cfg-sim__proposal">
+        <span class="cfg-field__label">Funil — proposta da IA</span>
+        <p>
+          <strong>Etapa:</strong>
+          {{
+            proposal?.stageKey
+              ? `${funnelStageName(funnel, funnelStage)} → ${funnelStageName(funnel, proposal.stageKey)}`
+              : `fica em ${funnelStageName(funnel, funnelStage || funnel.stages[0]?.key || '')}`
+          }}
+          <span v-if="proposal?.reason" class="cfg-sim__hint">— {{ proposal.reason }}</span>
+        </p>
+        <ul v-if="proposalFields.length">
+          <li v-for="f in proposalFields" :key="f.key">
+            <strong>{{ f.label }}:</strong>
+            {{ f.value }}
+            <em v-if="f.evidence" class="cfg-sim__hint">“{{ f.evidence }}”</em>
+            <span v-if="f.blocked" class="cfg-sim__hint">(mantido o valor humano)</span>
+          </li>
+        </ul>
+        <p v-else class="cfg-sim__hint">Nenhum dado novo nesta mensagem.</p>
+        <p v-if="proposal?.rejected?.length" class="cfg-sim__errors">
+          Descartado (fora do treinamento): {{ proposal.rejected.join(', ') }}
+        </p>
+        <AppPanelButton variant="ghost" :disabled="disabled" @click="applyProposal">
+          Aplicar proposta e continuar a conversa
+        </AppPanelButton>
       </div>
 
       <p v-if="result.validationErrors.length" class="cfg-sim__errors">
@@ -363,6 +489,30 @@ async function run(): Promise<void> {
   padding-left: 1.1rem;
   font-size: 0.82rem;
   color: rgb(var(--text));
+}
+
+.cfg-sim__funnel,
+.cfg-sim__reply,
+.cfg-sim__proposal {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid rgb(var(--primary) / 0.25);
+  border-radius: var(--radius-sm);
+  background: rgb(var(--primary) / 0.05);
+  font-size: 0.82rem;
+  color: rgb(var(--text));
+}
+
+.cfg-sim__reply p,
+.cfg-sim__proposal p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.cfg-sim__proposal ul {
+  margin: 0;
+  padding-left: 1.1rem;
 }
 
 .cfg-sim__raw pre {

@@ -4,6 +4,7 @@ import type {
   ObsAlertSettings,
   ObsEmailSettings,
   ObsWeeklySettings,
+  ObsVPSReportSettings,
 } from './observability-settings'
 
 const fixtures = JSON.parse(
@@ -39,10 +40,21 @@ describe('contrato das configurações de observabilidade', () => {
       recipients: [],
     }
     const keys = (value: object) => Object.keys(value).sort()
+    const vps: ObsVPSReportSettings = {
+      enabled: true,
+      morning: '07:00',
+      evening: '22:00',
+      timezone: 'America/Maceio',
+      weeklyEnabled: true,
+      weekday: 1,
+      weeklyTime: '08:00',
+      recipients: [],
+    }
     expect(keys(alerts)).toEqual(keys(fixtures.alerts))
     expect(keys(alerts.quietHours)).toEqual(keys(fixtures.alerts.quietHours))
     expect(keys(alerts.rules.contract_errors!)).toEqual(keys(fixtures.alerts.rules.contract_errors))
     expect(keys(email)).toEqual(keys(fixtures.email))
     expect(keys(weekly)).toEqual(keys(fixtures.weeklyReport))
+    expect(keys(vps)).toEqual(keys(fixtures.vpsReports))
   })
 })

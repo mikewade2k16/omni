@@ -143,6 +143,47 @@ grava uma linha por container em `obs.container_samples` (inclui `restart_policy
 `source='agent'` em `obs.system_samples` com
 `{ "disk": [{ "path": "/", "totalBytes": 0, "freeBytes": 0, "usedPct": 0 }], "docker": { "containers": 0, "running": 0 } }`.
 
+### Tráfego exato por usuário (`platform/observability/user_traffic.go`, migration 0338)
+
+`obs.user_traffic_hourly (bucket, user_id, account_id, path_module, calls, errors_4xx, errors_5xx,
+total_ms, max_ms, response_bytes, queries_total)`, PK `(bucket, user_id, account_id, path_module)`.
+Conta TODAS as requisições autenticadas (não depende de `OBS_SAMPLE_RATE`), soma em memória e faz
+upsert a cada flush. No máximo 50 mil chaves entre flushes; retenção de 180 dias.
+
+### Coletor do omnichannel (`platform/app/omnichannel_health.go`)
+
+A cada 60 s grava uma linha `source='omnichannel'` em `obs.system_samples` (migration 0337).
+Só contagens e ids opacos. `realtime.*` (exceto os gauges `connections`, `connectedUsers`,
+`connectedAccounts` e `queueDepth`) e `realtime.users` são da janela de 60 s, não acumulados.
+Se o retrato do banco falhar, `health` some e `healthError` traz a causa (sanitizada).
+
+```json
+{
+  "intervalSeconds": 60,
+  "realtime": { "enabled": true, "connections": 0, "connectedUsers": 0, "connectedAccounts": 0, "queueDepth": 0,
+    "changes": 0, "coalesced": 0, "queueFull": 0, "noAudience": 0, "processed": 0, "targetLookups": 0,
+    "visibilityLoads": 0, "projections": 0, "projectionErrors": 0, "frames": 0, "bytes": 0, "dropped": 0,
+    "invalidations": 0, "opened": 0, "closed": 0, "avgLatencyMs": 0, "maxLatencyMs": 0,
+    "users": [ { "userId": "", "accountId": "", "connections": 0, "sessions": 0, "frames": 0, "bytes": 0, "dropped": 0 } ] },
+  "health": {
+    "ai": { "runs15m": 0, "runsOk15m": 0, "runsError15m": 0, "runsBlocked15m": 0, "lastOkAt": null, "lastErrorAt": null, "consecutiveErrors": 0,
+      "avgLatencyMs15m": 0, "tokens15m": 0, "costUsd15m": 0, "dispatchPending": 0, "dispatchStuck": 0,
+      "dispatchFailed1h": 0, "unanswered": 0, "accountsAiActive1h": 0 },
+    "whatsapp": { "instances": 0, "connected": 0, "disconnected": 0, "unknown": 0, "usersOnDisconnected": 0,
+      "accountsWithoutConnected": 0, "disconnectedList": [ { "accountId": "", "instanceId": "", "since": "", "usersWithAccess": 0 } ] },
+    "outbox": { "pending": 0, "pendingLate": 0, "processing": 0, "dead1h": 0, "aiInboundDue": 0 }
+  },
+  "healthError": "",
+  "http": { "calls1h": 0, "errors4xx1h": 0, "errors5xx1h": 0, "avgMs1h": 0, "queries1h": 0, "webhooks1h": 0,
+    "webhook5xx1h": 0, "heaviestRoute": "", "heaviestCalls": 0, "heaviestAvgMs": 0 }
+}
+```
+
+`GET /v1/admin/observability/omnichannel?hours=1..72` → `{ hours, latestAt, latest, series[], users[], disconnected[] }`
+(série reduzida a ~180 pontos; `users` soma o consumo do realtime por usuário na janela com nome e conta;
+`disconnected` resolve o nome do número e da conta). Aba "Omnichannel" do painel.
+Desenho do realtime: `docs/omnichannel/REALTIME_POR_USUARIO.md`.
+
 ### Presença
 
 O front envia `kind: "heartbeat"` (campo `name` = rota atual) pelo `POST /v1/obs/collect`
@@ -172,13 +213,21 @@ Regras (alvo entre parênteses compõe o fingerprint). As regras e contagens de 
 | `job_dead` (tabela) | deadLastHour > 0 | medium |
 | `collector_silent` | sem amostra `api` há 2 min | high |
 | `agent_silent` | sem amostra `agent` há 3 min (só se já houve alguma) | medium |
-| `container_down` (container) | (restart_policy em always\|unless-stopped\|on-failure E state != running) ou health = unhealthy. Policy `no`/vazia parada é intencional e não alerta; containers sem amostra há > 10 min (removidos) são ignorados | critical |
+| `container_down` (container)     | Policy always\|unless-stopped\|on-failure em restarting/dead ou exited com exit_code não zero; ou health unhealthy. Saída limpa/created e policy `no`/vazia parada não alertam; amostras > 10 min são ignoradas. Exited com erro não prova parada manual. Esta regra só avisa; recuperação depende do supervisor do host e seus eventos/manutenção. | critical                 |
 | `container_restarts` (container) | restart_count subiu em 1 h | high |
 | `disk_low` (path) | usedPct >= 85 (critical >= 95) | high |
 | `frontend_errors` | >= 20 erros de JS em 15 min | medium |
 | `contract_errors` (rota) | >= 2 respostas 400/422 `invalid_body`/`invalid_json` em 15 min (tráfego `live`): front e back fora de contrato | high |
 | `route_4xx_spike` (rota) | >= 50% de 400/422 em 15 min, com >= 10 chamadas (rota já em `contract_errors` não duplica) | medium |
 | `deploy_regression` (rota) | último deploy `success` terminado há <= 2 h: erros (5xx + 400/422) nos últimos 15 min após o fim >= 3 e > 2x a média de 15 min dos 30 min antes do início; resolve quando os erros param | high |
+| `omni_ai_down` | >= 2 falhas seguidas de provider/modelo desde a última resposta ok (última hora; amostra `omnichannel` <= 5 min). Resolve no primeiro ok | critical |
+| `omni_ai_unanswered` | >= 1 conversa `ai_active` com a última mensagem do cliente há > 5 min, em 2 amostras seguidas | high |
+| `omni_ai_queue` | despacho parado (> 5 min), job da outbox atrasado (> 5 min), despacho falho ou job morto na última hora | high |
+| `omni_whatsapp_disconnected` (instância) | número desconectado há >= 10 min com usuário com acesso | medium (high > 2 h) |
+| `omni_realtime_degraded` | >= 50 descartes + fila cheia + falhas de projeção em 5 min, ou latência máx. >= 5 s | medium |
+| `omni_collector_silent` | sem amostra `omnichannel` há 5 min (só se já houve alguma no último dia) | high |
+| `omni_health_error` | 3 amostras seguidas com `healthError` | medium |
+| `ai_down` (fonte) | >= 2 falhas seguidas de IA desde a última resposta ok (última hora; a última falha também tem de estar na última hora). Resolve no primeiro ok. Fontes de `platform/aihealth`: em memória `calendar_chat`, `calendar_transcribe`, `calendar_plan`, `queue_transcription`, `queue_analysis`, `automation_omni_chat`; por SQL `finance_plus` (`finance.plus_llm_runs`) e `intelligence_runtime` (`intelligence.runtime_runs`). Área `api` | critical |
 
 ### Endpoints novos (todos `RequireRoles(platform_admin)`, envelope `{ data }`)
 
@@ -288,8 +337,17 @@ updated_at)` e colunas `owner`, `due_date`, `note`, `updated_by` em `obs.finding
 `threshold` só para regras com limite numérico (ex.: `api_5xx_rate` %, `slow_route` ms,
 `disk_low` %, `job_backlog` s, `tls_expiring` dias); o padrão é o do código. Horário de
 silêncio segura e-mails (exceto critical se `allowCritical`) e manda o acumulado ao fim.
-- `GET /v1/admin/observability/settings` → `{ alerts, email, weeklyReport, rulesCatalog: [{rule, label, area, hasThreshold, defaultThreshold, unit}] }` (valores efetivos = banco ou padrão).
-- `PUT /v1/admin/observability/settings/{key}` (`alerts|email|weeklyReport`) → valida e grava; 400 com mensagem por campo.
+- `GET /v1/admin/observability/settings` → `{ alerts, email, weeklyReport, vpsReports, rulesCatalog: [{rule, label, area, hasThreshold, defaultThreshold, unit}] }` (valores efetivos = banco ou padrão).
+- `PUT /v1/admin/observability/settings/{key}` (`alerts|email|weeklyReport|vpsReports`) → valida e grava; 400 com mensagem por campo.
+
+`vpsReports`: `{enabled, morning, evening, timezone, weeklyEnabled, weekday, weeklyTime, recipients}`.
+Horarios HH:MM, morning < evening, weekday domingo=0, fuso IANA e destinatarios normalizados.
+Inicial 07:00/22:00 em Aracaju (`America/Maceio`), semanal segunda 08:00. Chave persistida
+em `obs.settings`, sob o mesmo gate platform_admin. O supervisor no host le somente essa
+chave a cada 60 s e conserva ultimo cache valido em falha do banco. Sem primeira leitura
+autoritativa, nao envia relatorios. O historico de disponibilidade e trafego fica em SQLite
+no host (90 dias), com lacunas explicitamente desconhecidas, nao em estado do front.
+Runbook/limites: `scripts/monitoring/README.md`. Nao muda o semanal de performance abaixo.
 O motor relê as configurações a cada rodada (cache de 60 s).
 
 **2.2 Layout do e-mail** — chave `email`:

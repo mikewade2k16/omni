@@ -75,8 +75,19 @@ var allowedMedia = map[string]mediaSpec{
 	"application/vnd.openxmlformats-officedocument.wordprocessingml.document": {catDocument, ".docx"},
 	"application/vnd.ms-excel": {catDocument, ".xls"},
 	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {catDocument, ".xlsx"},
-	"text/plain": {catDocument, ".txt"},
-	"text/csv":   {catDocument, ".csv"},
+	"text/plain":                    {catDocument, ".txt"},
+	"text/csv":                      {catDocument, ".csv"},
+	"application/zip":               {catDocument, ".zip"},
+	"application/x-zip-compressed":  {catDocument, ".zip"},
+	"application/vnd.rar":           {catDocument, ".rar"},
+	"application/x-rar-compressed":  {catDocument, ".rar"},
+	"application/x-7z-compressed":   {catDocument, ".7z"},
+	"application/vnd.ms-powerpoint": {catDocument, ".ppt"},
+	"application/vnd.openxmlformats-officedocument.presentationml.presentation": {catDocument, ".pptx"},
+	"application/rtf":                                {catDocument, ".rtf"},
+	"application/vnd.oasis.opendocument.text":        {catDocument, ".odt"},
+	"application/vnd.oasis.opendocument.spreadsheet": {catDocument, ".ods"},
+	"application/octet-stream":                       {catDocument, ".bin"},
 }
 
 // StoredMedia e o resultado do Save: o path RELATIVO (storage key, nunca serializado) + o
@@ -133,6 +144,26 @@ func (s *DiskMediaStorage) Save(ctx context.Context, accountID, conversationID, 
 	return s.writeMedia(account, conversation, categoryForType(msgType), mime, fileName, src, maxBytes, "")
 }
 
+// SaveCopy grava uma copia de uma midia que ja esta no storage (encaminhar): o arquivo de
+// origem nao e movido nem alterado, e a copia ganha chave propria na conversa de destino.
+func (s *DiskMediaStorage) SaveCopy(accountID, conversationID, msgType, mimeType, fileName, sourceStorageKey string, maxBytes int64) (StoredMedia, error) {
+	account := sanitizeSegment(accountID)
+	conversation := sanitizeSegment(conversationID)
+	if account == "" || conversation == "" {
+		return StoredMedia{}, ErrMediaInvalid
+	}
+	// A chave tem de ser da mesma conta: o primeiro segmento e a pasta da conta.
+	if !strings.HasPrefix(filepath.ToSlash(strings.TrimSpace(sourceStorageKey)), account+"/") {
+		return StoredMedia{}, ErrMediaInvalid
+	}
+	src, _, err := s.Open(sourceStorageKey)
+	if err != nil {
+		return StoredMedia{}, ErrMediaInvalid
+	}
+	defer func() { _ = src.Close() }()
+	return s.writeMedia(account, conversation, categoryForType(msgType), normalizeMime(mimeType), fileName, src, maxBytes, "")
+}
+
 // SaveReader grava bytes JA decodificados (usado na rehidratacao one-shot da midia inbound: o
 // provider.DownloadMedia devolve um io.Reader). Sem checagem de categoria — so o allowlist do mime.
 func (s *DiskMediaStorage) SaveReader(accountID, conversationID, mimeType, fileName string, src io.Reader, maxBytes int64) (StoredMedia, error) {
@@ -163,7 +194,9 @@ func (s *DiskMediaStorage) writeMedia(account, conversation string, wantCat medi
 		maxBytes = defaultMaxMediaBytes
 	}
 	spec, ok := allowedMedia[mime]
-	if !ok || (wantCat != "" && spec.cat != wantCat) {
+	// Documento aceita qualquer tipo da allowlist (como no WhatsApp, um video ou foto pode ir
+	// como arquivo); as demais categorias exigem o tipo correspondente.
+	if !ok || (wantCat != "" && wantCat != catDocument && spec.cat != wantCat) {
 		return StoredMedia{}, ErrMediaUnsupported
 	}
 

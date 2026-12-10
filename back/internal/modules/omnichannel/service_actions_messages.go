@@ -3,8 +3,10 @@ package omnichannel
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
-	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/mikewade2k16/lista-da-vez/back/internal/modules/auth"
 	"github.com/mikewade2k16/lista-da-vez/back/internal/modules/omnichannel/channel"
@@ -61,7 +63,7 @@ func (a *ActionsService) React(ctx context.Context, accountID string, p auth.Pri
 	if err != nil {
 		return err
 	}
-	cred, err := a.resolveActionCredentials(ctx, accountID, target.Provider)
+	cred, err := a.resolveActionCredentials(ctx, accountID, target.Provider, target.InstanceScopeKey)
 	if err != nil {
 		return err
 	}
@@ -101,8 +103,7 @@ func (a *ActionsService) React(ctx context.Context, accountID string, p auth.Pri
 		return nil
 	}
 	if changed {
-		a.publisher.PublishOmnichannelEvent(ctx, newInvalidationSignal(
-			accountID, RealtimeInvalidationReasonMessageChanged, time.Now().UTC()))
+		a.publisher.PublishOmnichannelEvent(ctx, messageChangedEvent(accountID, convID, messageID))
 	}
 	return nil
 }
@@ -120,6 +121,27 @@ type ForwardResult struct {
 	FailedToQueueCount   int           `json:"failedToQueueCount"`
 	FailedToQueueIDs     []string      `json:"failedToQueueIds"`
 	Messages             []MessageView `json:"messages"`
+	// FailureReason explica a primeira falha em texto para o operador (campo novo, aditivo).
+	FailureReason string `json:"failureReason,omitempty"`
+}
+
+// errForwardMediaNotStored: a midia de origem ainda nao esta no servidor (recebida e nao
+// baixada). Encaminhar copia o arquivo; sem ele nao ha o que copiar.
+var errForwardMediaNotStored = errors.New("omnichannel: forward media not stored")
+
+// forwardFailureReason traduz o erro de um item do encaminhar para o operador.
+func forwardFailureReason(err error) string {
+	switch {
+	case errors.Is(err, errForwardMediaNotStored):
+		return "A midia ainda nao foi baixada para o servidor. Abra a midia e tente de novo."
+	case errors.Is(err, ErrMediaTooLarge):
+		return "Arquivo maior que o limite de envio da conta."
+	case errors.Is(err, ErrMediaUnsupported), errors.Is(err, ErrMediaInvalid):
+		return "Tipo de arquivo nao aceito para envio."
+	case errors.Is(err, ErrNotFound), errors.Is(err, pgx.ErrNoRows):
+		return "Mensagem de origem nao encontrada."
+	}
+	return "Nao foi possivel encaminhar."
 }
 
 // Forward encaminha 1..100 mensagens para outra conversa, reusando o outbox da F6 (uma
@@ -152,10 +174,34 @@ func (a *ActionsService) Forward(ctx context.Context, accountID string, p auth.P
 			if readErr != nil {
 				return readErr
 			}
-			view, _, readErr = a.send.SendMessage(ctx, accountID, p, targetConvID, forwardInput(src, targetConvID, mid))
+			in := forwardInput(src, targetConvID, mid)
+			if categoryForType(normalizeMessageType(src.MessageType)) != "" {
+				// mediaUrl da origem e o endpoint autenticado do painel: o servidor nao consegue
+				// baixa-lo. Encaminhar copia o arquivo ja gravado em disco.
+				d, dErr := a.store.GetVisibleMediaDescriptor(ctx, accountID, sourceConvID, mid, visibility)
+				if dErr != nil {
+					return dErr
+				}
+				key := strings.TrimSpace(deref(d.StorageKey))
+				if key == "" || mediaNeedsRehydration(d) {
+					return errForwardMediaNotStored
+				}
+				in.MediaURL = ""
+				in.sourceStorageKey = key
+				in.MediaMimeType = firstNonEmpty(in.MediaMimeType, deref(d.MimeType))
+				in.MediaFileName = firstNonEmpty(in.MediaFileName, deref(d.FileName))
+			}
+			view, _, readErr = a.send.SendMessage(ctx, accountID, p, targetConvID, in)
 			return readErr
 		})
 		if err != nil || !allowed {
+			if err != nil {
+				a.logger.Warn("omnichannel_forward_item_failed", "account_id", accountID,
+					"message_id", mid, "error", err.Error())
+				if res.FailureReason == "" {
+					res.FailureReason = forwardFailureReason(err)
+				}
+			}
 			res.FailedToQueueCount++
 			res.FailedToQueueIDs = append(res.FailedToQueueIDs, mid)
 			continue
@@ -255,7 +301,7 @@ func (a *ActionsService) DeleteForAll(ctx context.Context, accountID string, p a
 	if err != nil {
 		return DeleteForAllResult{}, err // 409: conversa sem provider/WhatsApp configurado
 	}
-	cred, err := a.resolveActionCredentials(ctx, accountID, target.Provider)
+	cred, err := a.resolveActionCredentials(ctx, accountID, target.Provider, target.InstanceScopeKey)
 	if err != nil {
 		return DeleteForAllResult{}, err
 	}
@@ -308,9 +354,14 @@ func (a *ActionsService) DeleteForAll(ctx context.Context, accountID string, p a
 // (reaction/delete-for-all): provider_config nao-secreto + token decifrado pelo secretbox. Sem
 // secretBox injetado ou sem ciphertext (ex.: mock) => cai no provider_config + fallback de
 // ambiente do adapter. Mesma mecanica de inbound/outbound/media. A chave crua NUNCA vai a log
-// (canonico §10).
-func (a *ActionsService) resolveActionCredentials(ctx context.Context, accountID, provider string) (channel.Credentials, error) {
-	cipher, config, found, err := a.store.FindProviderCredential(ctx, accountID, provider)
+// (canonico §10). A credencial e a do numero da conversa (instance_scope_key = instance_name):
+// com dois numeros na API oficial, cada um tem token e phone_number_id proprios. Conversa
+// antiga cujo escopo nao casa com nenhuma instancia cai na primeira credencial ativa.
+func (a *ActionsService) resolveActionCredentials(ctx context.Context, accountID, provider, instanceKey string) (channel.Credentials, error) {
+	cipher, config, found, err := a.store.FindProviderCredentialForKey(ctx, accountID, provider, instanceKey)
+	if err == nil && !found && strings.TrimSpace(instanceKey) != "" {
+		cipher, config, found, err = a.store.FindProviderCredential(ctx, accountID, provider)
+	}
 	if err != nil {
 		return channel.Credentials{}, err
 	}

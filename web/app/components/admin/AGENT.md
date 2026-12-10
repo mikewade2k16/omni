@@ -104,6 +104,27 @@ com `/operacao/usuarios` (módulo Fila legado, `back/internal/modules/users` + `
 
 ## Camada de dados
 
+Observabilidade: `ObservabilitySettingsVPS.vue` edita somente `vpsReports` no GET/PUT
+existente de settings, restrito a platform_admin. Reidrata o rascunho pelo retorno da API;
+horarios 07:00/22:00 em Aracaju, fuso IANA, semanal e destinatarios sao persistidos em
+`obs.settings`. Envio e historico ficam no supervisor do host; salvar nao comprova ativacao.
+O semanal de performance existente permanece independente.
+
+Entrada `/manage/observabilidade`: `ObservabilitySummary.vue`, uma consulta `/status`,
+banner de situacao, quatro cards e ate cinco problemas. Nao carregar nem renderizar
+abas tecnicas na entrada. `/manage/observabilidade-diagnostico?tab=...` preserva as
+ferramentas antigas, com seletor e componentes carregados sob demanda; sites/incidentes
+tem busca. `/manage/observabilidade-configuracoes` e o destino dos horarios/avisos.
+Todas sao rotas irmas (nao filhas da pagina existente), com workspace observability_admin
+e gate platform_admin. Regras puras de frescor/incidentes em utils/observability/status.ts.
+Sem dados, refresh falho ou fontes antigas nunca exibir tudo certo. Paradas de manutencao
+identificadas pelo supervisor ficam fora da contagem de falhas inesperadas.
+Revisao da entrada: faixa grande e cards descritivos substituidos por sinais compactos
+e `ObservabilityInsights.vue`: uso/falhas e p95 por hora, disco e ranking de memoria,
+com acoes derivadas de evidencias. Utils/observability/insights.ts nao soma p95 horarios,
+nao preenche lacunas, nao compara janelas parciais nem confunde registros da API com
+visitantes dos sites. Consumo de memoria isolado nao e previsao de OOM.
+
 - `useAdminUsersManager()` (+ auxiliar `useAdminUserLinks`) — CRUD de usuário, `fetchMemberships`,
   `updateMembershipRole`, `moveUserAccount`, `addMembership`/`removeMembership`,
   `linkOrganization`/`unlinkOrganization`, `getOverrides`/`setOverrides`. **Unificado via

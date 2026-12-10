@@ -15,7 +15,7 @@ func TestSettingsFrontendContract(t *testing.T) {
 	if err := json.Unmarshal(raw, &fixtures); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{settingsKeyAlerts, settingsKeyEmail, settingsKeyWeekly} {
+	for _, key := range []string{settingsKeyAlerts, settingsKeyEmail, settingsKeyWeekly, settingsKeyVPS} {
 		t.Run(key, func(t *testing.T) {
 			body, exists := fixtures[key]
 			if !exists {

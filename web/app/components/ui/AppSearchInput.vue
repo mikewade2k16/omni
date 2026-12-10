@@ -19,12 +19,14 @@ const props = withDefaults(
     debounceMs?: number
     ariaLabel?: string
     compact?: boolean
+    focusOnHover?: boolean
   }>(),
   {
     placeholder: 'Buscar...',
     debounceMs: 220,
     ariaLabel: 'Buscar',
     compact: false,
+    focusOnHover: false,
   },
 )
 
@@ -32,7 +34,14 @@ const emit = defineEmits<{ 'update:modelValue': [string] }>()
 
 // Espelho local do texto: digita aqui, propaga depois do debounce.
 const local = ref(props.modelValue)
+const inputRef = ref<HTMLInputElement | null>(null)
 let timer: ReturnType<typeof setTimeout> | null = null
+
+function onPointerEnter(event: PointerEvent) {
+  if (props.focusOnHover && event.pointerType === 'mouse') {
+    inputRef.value?.focus({ preventScroll: true })
+  }
+}
 
 // Re-sincroniza quando o pai limpa/reseta o termo de fora (ex.: troca de escopo).
 watch(
@@ -75,9 +84,14 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="app-search" :class="{ 'app-search--compact': compact }">
+  <div
+    class="app-search"
+    :class="{ 'app-search--compact': compact }"
+    @pointerenter="onPointerEnter"
+  >
     <UIcon name="i-lucide-search" class="app-search__icon" />
     <input
+      ref="inputRef"
       :value="local"
       type="search"
       class="app-search__input"

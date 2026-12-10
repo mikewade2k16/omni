@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mikewade2k16/lista-da-vez/back/internal/modules/auth"
+	"github.com/mikewade2k16/lista-da-vez/back/internal/modules/omnichannel/channel"
 )
 
 // Envio via outbox (spec F6 §1/§2). Fluxo do POST: valida escopo/permissao/body, resolve quote e
@@ -61,6 +62,13 @@ type SendMessageInput struct {
 	TemplateLanguage      string          `json:"templateLanguage"`
 	TemplateParameters    []string        `json:"templateParameters"`
 	AIReplyDraftID        string          `json:"aiReplyDraftId"`
+
+	// uploadPath e o arquivo recebido por multipart, ja gravado no spool privado. Nunca vem
+	// do JSON: so o handler multipart preenche.
+	uploadPath string
+	// sourceStorageKey e a midia ja gravada de outra mensagem (encaminhar). Nunca vem do JSON:
+	// so o ActionsService.Forward preenche, depois de checar visibilidade da origem.
+	sourceStorageKey string
 }
 
 // SendService orquestra o envio. scope reusa a validacao de escopo do Service de leitura (A2).
@@ -70,6 +78,7 @@ type SendService struct {
 	media     *DiskMediaStorage
 	publisher Publisher
 	logger    *slog.Logger
+	registry  *channel.Registry
 }
 
 // NewSendService monta o service de envio. O scope de leitura nasce do mesmo store (reuso de
@@ -146,8 +155,19 @@ func (s *SendService) SendMessage(ctx context.Context, accountID string, princip
 			return MessageView{}, outcomeQueued, merr
 		}
 		prepareMedia = func() (*StoredMedia, func(), error) {
-			stored, serr := s.media.Save(ctx, accountID, conversationID, msgType,
-				in.MediaMimeType, in.MediaFileName, in.MediaURL, maxBytes)
+			var stored StoredMedia
+			var serr error
+			switch {
+			case in.uploadPath != "":
+				stored, serr = s.media.SaveUpload(accountID, conversationID, msgType,
+					in.MediaMimeType, in.MediaFileName, in.uploadPath, maxBytes)
+			case in.sourceStorageKey != "":
+				stored, serr = s.media.SaveCopy(accountID, conversationID, msgType,
+					in.MediaMimeType, in.MediaFileName, in.sourceStorageKey, maxBytes)
+			default:
+				stored, serr = s.media.Save(ctx, accountID, conversationID, msgType,
+					in.MediaMimeType, in.MediaFileName, in.MediaURL, maxBytes)
+			}
 			if serr != nil {
 				return nil, nil, serr
 			}
@@ -164,10 +184,17 @@ func (s *SendService) SendMessage(ctx context.Context, accountID string, princip
 	// Takeover, invalidacao da IA, mensagem e outbox commitam juntos. Publicacao e auditoria so
 	// acontecem para a requisicao que criou o registro; replay idempotente apenas devolve a view.
 	metadataJSON := in.MetadataJSON
+	storedType, storedContent := msgType, in.Content
 	if msgType == "TEMPLATE" {
 		metadataJSON, err = withWhatsAppTemplateMetadata(metadataJSON, in)
 		if err != nil {
 			return MessageView{}, outcomeQueued, err
+		}
+		// messaging.messages so aceita os 5 tipos canonicos: o template e gravado como TEXT com
+		// o texto renderizado (o que o cliente vai ler) e o worker o envia como TEMPLATE.
+		storedType = "TEXT"
+		if strings.TrimSpace(storedContent) == "" {
+			storedContent = "[Modelo " + strings.TrimSpace(in.TemplateName) + "]"
 		}
 	}
 	view, created, err := s.store.CreateHumanOutboundMessage(ctx, outboundMessageInsert{
@@ -176,8 +203,8 @@ func (s *SendService) SendMessage(ctx context.Context, accountID string, princip
 		InstanceID:        row.InstanceID,
 		InstanceScopeKey:  row.InstanceScopeKey,
 		SenderUserID:      principal.UserID,
-		MessageType:       msgType,
-		Content:           in.Content,
+		MessageType:       storedType,
+		Content:           storedContent,
 		MetadataJSON:      metadataJSON,
 		MediaCaption:      in.MediaCaption,
 		MediaDurationSecs: in.MediaDurationSeconds,
@@ -355,7 +382,7 @@ func validateSendBody(msgType string, in SendMessageInput) error {
 		}
 		return nil
 	}
-	if strings.TrimSpace(in.MediaURL) == "" {
+	if strings.TrimSpace(in.MediaURL) == "" && in.uploadPath == "" && in.sourceStorageKey == "" {
 		return ErrInvalidBody
 	}
 	return nil

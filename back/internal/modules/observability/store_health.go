@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/mikewade2k16/lista-da-vez/back/internal/platform/aihealth"
 )
 
 // AlertMetrics reúne as métricas das regras de alerta. Qualquer falha devolve erro
@@ -56,6 +58,15 @@ func (s *Store) AlertMetrics(ctx context.Context, now time.Time) (alertMetrics, 
 	}
 	if m.LastDeploy, err = s.lastDeployWindow(ctx, now); err != nil {
 		return m, err
+	}
+	if m.OmniSamples, err = s.omnichannelSamples(ctx, now.Add(-15*time.Minute)); err != nil {
+		return m, err
+	}
+	if m.LastOmniAt, err = s.lastOmnichannelSample(ctx); err != nil {
+		return m, err
+	}
+	if m.AISources, err = aihealth.Snapshot(quiet(ctx), now); err != nil {
+		return m, fmt.Errorf("alert metrics ai sources: %w", err)
 	}
 	return m, nil
 }

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/mikewade2k16/lista-da-vez/back/internal/modules/auth"
+	"github.com/mikewade2k16/lista-da-vez/back/internal/platform/aihealth"
 )
 
 // Contrato C7/C8: chat de IA do calendario (pergunta + transcricao de voz). O Go e
@@ -1415,6 +1416,20 @@ func (s *Service) postChatAsk(
 	ctx context.Context,
 	payload chatWebhookPayload,
 ) (string, []ChatProposal, []string, []string, bool, error) {
+	answer, proposals, eventIDs, resourceIDs, aiError, err := s.postChatAskOnce(ctx, payload)
+	// Saude da IA (alerta ai_down): aviso amigavel do n8n (aiError) tambem e falha do modelo.
+	if err == nil && aiError {
+		aihealth.RecordError(aihealth.SourceCalendarChat)
+	} else {
+		aihealth.Record(aihealth.SourceCalendarChat, err)
+	}
+	return answer, proposals, eventIDs, resourceIDs, aiError, err
+}
+
+func (s *Service) postChatAskOnce(
+	ctx context.Context,
+	payload chatWebhookPayload,
+) (string, []ChatProposal, []string, []string, bool, error) {
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return "", nil, nil, nil, false, fmt.Errorf("%w: %v", errChatUpstream, err)
@@ -1551,6 +1566,16 @@ func (s *Service) resolveAssistantTranscription(
 }
 
 func (s *Service) postTranscription(
+	ctx context.Context,
+	provider, apiKey, model, fileName, contentType string,
+	content []byte,
+) (string, error) {
+	text, err := s.postTranscriptionOnce(ctx, provider, apiKey, model, fileName, contentType, content)
+	aihealth.Record(aihealth.SourceCalendarTranscribe, err)
+	return text, err
+}
+
+func (s *Service) postTranscriptionOnce(
 	ctx context.Context,
 	provider, apiKey, model, fileName, contentType string,
 	content []byte,

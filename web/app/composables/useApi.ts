@@ -1,4 +1,5 @@
 import { createApiRequest } from '~/utils/api-client'
+import { ApiUploadError, createApiUpload, type ApiUploadOptions } from '~/utils/api-upload'
 import { useAuthStore } from '~/stores/auth'
 
 // COSTURA (F1) — adaptador temporario do modulo omnichannel portado do legado.
@@ -106,5 +107,23 @@ export function useApi() {
     }
   }
 
-  return { apiFetch }
+  const rawUpload = createApiUpload(runtimeConfig, () => auth.accessToken)
+
+  // Upload multipart com progresso (XHR). Mesmo prefixo e mesmo ApiClientError do apiFetch;
+  // `aborted` em data distingue o cancelamento pelo usuario de uma falha real.
+  async function apiUpload<T>(path: string, options: ApiUploadOptions) {
+    try {
+      return await rawUpload<T>(`${OMNICHANNEL_API_PREFIX}${withLeadingSlash(path)}`, options)
+    } catch (error: unknown) {
+      if (error instanceof ApiUploadError) {
+        throw new ApiClientError(error.message, {
+          statusCode: error.statusCode,
+          data: error.aborted ? { aborted: true } : error.data,
+        })
+      }
+      throw error
+    }
+  }
+
+  return { apiFetch, apiUpload }
 }

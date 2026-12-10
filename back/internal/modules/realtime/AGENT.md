@@ -252,8 +252,28 @@ omnichannel:account:{accountId}   invalidacoes opacas do inbox da conta
   (`errRealtimeNotFound`), NUNCA 403. `authorizeCalendarAccount` devolve 403 para nao-membro;
   copiar cego reintroduz o vazamento. Permissao FALTANDO (membro sem a key) → **403**
   (`errRealtimeForbidden`) — permissao gateia feature. Conta diferente nunca recebe eventos.
-- **Contrato account-wide seguro:** o transporte publica somente `omnichannel.invalidate`, com
-  `ResourceID` vazio e `Payload` contendo exatamente:
+- **Entrega por usuario (2026-12-09, padrao).** Desenho completo, custos e limites:
+  `docs/omnichannel/REALTIME_POR_USUARIO.md`. Resumo:
+  - `omnichannel_fanout.go`: o evento de dominio vira ponteiro (so ids, conteudo descartado),
+    entra numa fila (4096), e coalescido em 60 ms e projetado **uma vez por usuario conectado**
+    (todas as abas recebem o mesmo frame). Conta sem conexao = zero consultas.
+  - A projecao chama `omnichannel.Service.RealtimeProject*`, que usa `GetVisibleConversation`/
+    `GetVisibleMessage` (as consultas do REST). **Proibido** escrever regra de acesso neste modulo:
+    o pre-filtro `RealtimeMayInclude` so pode recusar, a decisao final e sempre a consulta do REST.
+  - Frames: `omnichannel.message {conversationId, conversation, message}` e
+    `omnichannel.conversation {conversationId, conversation}` (DTOs do REST, midia `data:` removida).
+  - Nunca bloqueia: buffer da conexao (64) cheio ou projecao falhando marcam resync, e o escritor
+    manda um `omnichannel.invalidate` opaco (o front faz refresh suave).
+  - `omnichannel_socket.go`: o acesso do socket aberto e revalidado a cada 60 s **e na hora** em
+    `access_scope_changed`/`history_reset` (que tambem zeram o cache de visibilidade). Revogacao
+    fecha com 1008 `access_changed`.
+  - `OmnichannelRealtimeStats()` alimenta o coletor de saude (`platform/app/omnichannel_health.go`).
+    Contadores globais sao acumulados (o coletor tira o delta); o trafego por usuario e da janela
+    e o mapa e esvaziado a cada leitura (nao cresce com o tempo de vida do processo).
+- **Chave de emergencia:** `OMNICHANNEL_REALTIME_MODE=invalidate` volta ao modo antigo abaixo
+  (sinal opaco por conta), sem deploy de front.
+- **Modo invalidate (legado/emergencia):** o transporte publica somente `omnichannel.invalidate`,
+  com `ResourceID` vazio e `Payload` contendo exatamente:
 
 ```
 eventId      identificador aleatorio opaco da publicacao
@@ -261,18 +281,11 @@ reason       message_changed | history_reset | access_scope_changed
 occurredAt   timestamp RFC3339Nano normalizado
 ```
 
-- Produtores legados `message.created`, `message.updated` e `conversation.updated` são aceitos no
-  boundary somente para compatibilidade e convertidos em `message_changed`. Nenhum ID de recurso,
-  telefone, texto, preview, mídia ou payload rico atravessa o tópico account-wide.
-- Tipo/reason desconhecido falha fechado. `eventId` nunca deriva, nem por hash, de conteúdo ou IDs
-  do domínio. Todos os assinantes da mesma publicação recebem o mesmo ID e podem deduplicá-la.
-- O frontend sempre reidrata pela REST autorizada. Durante o fetch, bloqueia merge de eventos; em
-  reconnect faz bootstrap REST completo. O autor de um reset pode limpar otimisticamente somente a
-  instância indicada pela resposta HTTP, sem depender de ID no socket.
-
-- O ticket prova apenas o handshake inicial. Antes de cada escrita, o socket rele conta ativa,
-  membership, modulo e permissao no PostgreSQL; revogacao ou `access_scope_changed` em voo fecha
-  com codigo 1008 e nao entrega a invalidacao pendente. O proximo acesso exige ticket novo.
+- Nesse modo, `message.created`, `message.updated` e `conversation.updated` viram
+  `message_changed`, e nenhum id, telefone, texto, preview ou midia atravessa o topico. Tipo ou
+  reason desconhecido falha fechado. `eventId` nunca deriva de conteudo ou ids do dominio.
+- O front entende os dois modos: aplica `omnichannel.message`/`conversation` sem refetch e, para
+  `invalidate`, reidrata pela REST autorizada (reconnect = bootstrap REST completo).
 
 - **Publisher (direcao realtime → omnichannel):** o modulo `omnichannel` define a interface
   `omnichannel.Publisher` + o tipo `omnichannel.RealtimeEvent` (`omnichannel/publisher.go`); o
@@ -286,4 +299,4 @@ occurredAt   timestamp RFC3339Nano normalizado
 1. modulo notifications persistente usando `notifications:user:{userId}` (Fase T3)
 2. broker externo para multiplas replicas
 3. resume/replay idempotente
-4. observabilidade e metricas de conexao
+4. observabilidade e metricas de conexao (feito para o omnichannel: amostra `source='omnichannel'`)

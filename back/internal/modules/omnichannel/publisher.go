@@ -37,3 +37,18 @@ type Publisher interface {
 type noopPublisher struct{}
 
 func (noopPublisher) PublishOmnichannelEvent(context.Context, RealtimeEvent) {}
+
+// messageChangedEvent avisa que uma mensagem mudou (reacao, ACK, edicao) so com ids. O
+// transporte relê a mensagem com o escopo de cada usuario; nenhum conteudo viaja aqui.
+func messageChangedEvent(accountID, conversationID, messageID string) RealtimeEvent {
+	payload := map[string]any{"id": messageID}
+	if conversationID != "" {
+		payload["conversationId"] = conversationID
+	}
+	return RealtimeEvent{
+		Type:       RealtimeEventMessageUpdated,
+		AccountID:  accountID,
+		ResourceID: messageID,
+		Payload:    payload,
+	}
+}

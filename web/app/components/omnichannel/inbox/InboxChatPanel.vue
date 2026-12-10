@@ -693,6 +693,7 @@ const {
   selectionStatusMessage,
   selectionActionPending,
   forwardModalOpen,
+  forwardErrorMessage,
   forwardConversationOptions,
   isMessageSelected,
   startMessageSelection,
@@ -939,6 +940,7 @@ const headerBindings = computed(() => ({
 
 const bodyBindings = computed(() => ({
   activeConversation: props.activeConversation,
+  currentUserId: props.currentUserId,
   loadingMessages: props.loadingMessages,
   loadingOlderMessages: props.loadingOlderMessages,
   hasMoreMessages: props.hasMoreMessages,
@@ -1157,7 +1159,8 @@ const footerBindings = computed(() => ({
     </template>
 
     <template #footer>
-      <div class="chat-page__panel-footer-slot">
+      <!-- Sem conversa aberta nao ha o que responder: nada de composer nem aviso de leitura. -->
+      <div v-if="activeConversation" class="chat-page__panel-footer-slot">
         <InboxAIReplyDraft
           :draft="aiReplyDraft"
           :loading="loadingAiReplyDraft"
@@ -1179,6 +1182,7 @@ const footerBindings = computed(() => ({
     :selected-count="selectedMessageCount"
     :conversations="forwardConversationOptions"
     :active-conversation-id="activeConversation?.id ?? null"
+    :error-message="forwardErrorMessage"
     @update:open="onForwardModalOpenChange"
     @select-conversation="forwardMessagesToConversation"
   />

@@ -7,6 +7,7 @@ import {
 } from "#components";
 import { computed } from "vue";
 import { resolveAvatarSource } from "~/composables/omnichannel/useAvatarProxy";
+import InboxLeadStageChip from "./InboxLeadStageChip.vue";
 
 const {
   activeConversation,
@@ -102,11 +103,15 @@ const activeConversationIsGroup = computed(() =>
         </div>
       </template>
 
-      <p v-else class="chat-page__empty-label">Selecione uma conversa na lista.</p>
     </div>
 
     <div class="chat-page__chat-actions">
       <UDashboardSidebarToggle side="right" color="neutral" variant="ghost" class="lg:hidden" />
+      <InboxLeadStageChip
+        v-if="activeConversation && activeConversation.channel === 'WHATSAPP' && !activeConversationIsGroup"
+        :conversation-id="activeConversation.id"
+        :refresh-key="activeConversation.lastMessageAt"
+      />
       <UButton
         v-if="showResumeAi"
         size="sm"

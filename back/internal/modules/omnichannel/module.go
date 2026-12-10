@@ -252,7 +252,13 @@ func (m *Module) Build(deps modules.Dependencies) (modules.Handle, error) {
 		return nil, err
 	}
 	worker := jobs.New(outboxStore, jobs.Config{WorkerID: "omnichannel", Logger: deps.Logger})
-	worker.Register(OutboundJobKind, NewOutboundHandler(store, registry, m.secretBox, m.publisher, deps.Logger))
+	internalAPIBaseURL := strings.TrimSpace(os.Getenv("OMNI_INTERNAL_API_BASE_URL"))
+	if internalAPIBaseURL == "" {
+		internalAPIBaseURL = "http://api:8080"
+	}
+	outboundMediaGateway := newOutboundMediaGateway(m.secretBox, store, media)
+	worker.Register(OutboundJobKind, NewOutboundHandler(store, registry, m.secretBox, m.publisher, deps.Logger).
+		WithMediaBaseURL(internalAPIBaseURL))
 	worker.Register(InstagramActionJobKind, NewInstagramActionHandler(store, registry, m.secretBox))
 	// Poda LGPD (F13): o mesmo worker despacha o purge. Registrar ANTES do Start — kind sem
 	// handler vira ErrNoHandler → dead-letter. Roda em batches com teto de tempo (não segura envio).
@@ -268,6 +274,7 @@ func (m *Module) Build(deps modules.Dependencies) (modules.Handle, error) {
 	automationSvc := NewAutomationService(store, svc, m.clientCatalog, m.businessContext, svc)
 	channelBindingSvc := NewChannelClientBindingService(store, svc, m.clientCatalog)
 	sendSvc := NewSendService(store, media, m.publisher, deps.Logger)
+	sendSvc.SetRegistry(registry)
 	durableAIDispatch, probeErr := store.AIDispatchSchemaAvailable(context.Background())
 	if probeErr != nil {
 		if deps.Logger != nil {
@@ -323,10 +330,7 @@ func (m *Module) Build(deps modules.Dependencies) (modules.Handle, error) {
 		customerDataRelationshipJobKind,
 		customerDataInboundHandler{bridge: m.customerDataIngest, historyLease: store.WithMessageExternalEffectLease},
 	)
-	mediaBaseURL := strings.TrimSpace(os.Getenv("OMNI_INTERNAL_API_BASE_URL"))
-	if mediaBaseURL == "" {
-		mediaBaseURL = "http://api:8080"
-	}
+	mediaBaseURL := internalAPIBaseURL
 	mediaAnalyzer := newN8NMediaAnalyzer(store, m.secretBox, aiSvc,
 		os.Getenv("OMNI_N8N_MEDIA_WEBHOOK_URL"), mediaBaseURL, os.Getenv("OMNI_N8N_INTERNAL_TOKEN"))
 	if mediaAnalyzer != nil {
@@ -348,7 +352,10 @@ func (m *Module) Build(deps modules.Dependencies) (modules.Handle, error) {
 		deps.Logger.Warn("omnichannel_customer_data_ingest_bridge_unavailable")
 	}
 	StartRetentionScheduler(workerCtx, retStore, outboxStore, deps.Logger)
+	StartFunnelInactivityScheduler(workerCtx, store, deps.Logger)
 	StartSLAScheduler(workerCtx, store, deps.Logger)
+	StartAvatarRefresher(workerCtx, store, registry, m.secretBox, deps.Logger)
+	StartCloudHealthChecker(workerCtx, cloudService, store, deps.Logger)
 	inbound := NewInboundService(store, registry, m.secretBox, m.publisher, qr, svc, deps.Logger)
 
 	m.handle = &handle{
@@ -382,6 +389,7 @@ func (m *Module) Build(deps modules.Dependencies) (modules.Handle, error) {
 		brainGateway:       brainGateway,
 		toolGateway:        newAIToolCallGateway(m.secretBox, store, toolRegistry),
 		mediaGateway:       mediaAnalysisGateway,
+		outboundMedia:      outboundMediaGateway,
 		cloud:              cloudService,
 		instagram:          instagramService,
 	}
@@ -446,6 +454,7 @@ type handle struct {
 	brainGateway       *BrainGateway
 	toolGateway        *aiToolCallGateway
 	mediaGateway       *MediaAnalysisGateway
+	outboundMedia      *OutboundMediaGateway
 	cloud              *WhatsAppCloudService
 	instagram          *InstagramService
 }
@@ -456,9 +465,11 @@ func (h *handle) RegisterRoutes(mux *http.ServeMux) {
 	registerBrainGatewayRoutes(mux, h.brainGateway)
 	registerAIToolCallRoutes(mux, h.toolGateway)
 	registerMediaAnalysisRoutes(mux, h.mediaGateway)
+	registerOutboundMediaRoutes(mux, h.outboundMedia)
 	// Rotas de leitura do inbox e do ciclo de sessao /v1/omnichannel/* (RequireAuthWithAccount
 	// + gate de modulo no Chain via moduleGatingRules).
 	RegisterRoutes(mux, h.service, h.authMiddleware)
+	registerFunnelRoutes(mux, h.service, h.authMiddleware)
 	RegisterContactPrivacyRoutes(mux, h.service, h.authMiddleware)
 	RegisterCRMContactRoutes(mux, h.service, h.authMiddleware)
 	registerSessionRoutes(mux, h.session, h.authMiddleware)

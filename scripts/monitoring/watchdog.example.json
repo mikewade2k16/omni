@@ -1,0 +1,46 @@
+{
+  "maintenance": [],
+  "reports": {
+    "enabled": true,
+    "timezone": "America/Maceio",
+    "daily": ["07:00", "22:00"],
+    "settings_container": "omni-postgres-1",
+    "weekly": { "weekday": 0, "time": "08:00" },
+    "access_log": "/var/lib/docker/volumes/omni_caddy_data/_data/metrics/access.json"
+  },
+  "caddy": {
+    "container": "omni-caddy-1",
+    "config": "/etc/caddy/Caddyfile"
+  },
+  "sites": [
+    { "url": "https://omni.crowvisuals.com.br/healthz", "codes": [200] },
+    { "url": "https://crowvisuals.com.br/", "codes": [200] },
+    { "url": "https://mostarda.crowvisuals.com.br/", "codes": [200] },
+    { "url": "https://bari.crowvisuals.com.br/", "codes": [200] },
+    { "url": "https://cardapio.crowvisuals.com.br/", "codes": [200] },
+    { "url": "https://aperolajoias.thecrow.com.br/", "codes": [200] }
+  ],
+  "recover": {
+    "tavola-web": {
+      "compose": {
+        "directory": "/home/deploy/tavola",
+        "file": "/home/deploy/tavola/docker-compose.yml",
+        "project": "tavola",
+        "service": "web"
+      }
+    },
+    "crow-web": {},
+    "omni-web-1": {},
+    "omni-api-1": {},
+    "omni-caddy-1": {},
+    "omni-obs-agent-1": {},
+    "omni-postgres-1": {},
+    "omni-redis-1": {},
+    "omni-n8n-1": {},
+    "omni-waha-1": {},
+    "omni-evolution-1": {},
+    "omni-evolution-db-1": {},
+    "omni-whisper-1": {},
+    "crow-db": {}
+  }
+}

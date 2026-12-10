@@ -8,6 +8,28 @@
 # desde 2026-06) e o adminer.
 # Certificados ficam no volume omni_caddy_data (copiado do antigo).
 
+# Contadores agregados por dominio. Nao gravar IP, URI/query, headers ou identidade.
+(access_metrics) {
+    @watchdog_probe header User-Agent Omni-VPS-Watchdog/1.0
+    log_skip @watchdog_probe
+    log_append site_host {host}
+    log {
+        output file /data/metrics/access.json {
+            roll_size 10MiB
+            roll_keep 3
+            roll_keep_for 72h
+        }
+        format filter {
+            wrap json
+            fields {
+                request delete
+                resp_headers delete
+                user_id delete
+            }
+        }
+    }
+}
+
 (secure_headers) {
     header {
         Strict-Transport-Security "max-age=31536000; includeSubDomains"
@@ -44,6 +66,7 @@
 }
 
 omni.crowvisuals.com.br, www.omni.crowvisuals.com.br {
+    import access_metrics
     import secure_headers
     encode zstd gzip
     import omni_routes
@@ -51,12 +74,14 @@ omni.crowvisuals.com.br, www.omni.crowvisuals.com.br {
 
 # Endereco antigo do omni, ainda apontando para a VPS.
 lista.whenthelightsdie.com {
+    import access_metrics
     import secure_headers
     encode zstd gzip
     import omni_routes
 }
 
 crowvisuals.com.br, www.crowvisuals.com.br {
+    import access_metrics
     import secure_headers
     encode zstd gzip
 
@@ -82,6 +107,7 @@ crowvisuals.com.br, www.crowvisuals.com.br {
 # TAVOLA (cardapio publico). Sem secure_headers: o X-Frame-Options SAMEORIGIN
 # quebraria o Studio embutido no painel; o tavola-web envia CSP frame-ancestors.
 mostarda.crowvisuals.com.br, bari.crowvisuals.com.br, cardapio.crowvisuals.com.br, aperolajoias.thecrow.com.br {
+    import access_metrics
     encode zstd gzip
     header Strict-Transport-Security "max-age=31536000"
     reverse_proxy tavola-web:80 {

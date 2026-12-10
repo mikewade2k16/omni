@@ -138,3 +138,15 @@ Imprime o tempo de cada rota (a 1a passada = custo de compile) e o ranking das m
 - hoje os testes ainda dependem do estado mock e de `localStorage`
 - quando o backend Go entrar, o runner continua valido, mas os cenarios vao passar a validar tambem API e sincronizacao
 - ja existem `data-testid` na `operacao` e na UI global para o bot ficar mais estavel
+
+## Bateria de envio do inbox (envia de verdade)
+
+`omnichannel_send_battery.py` faz login pelo navegador, abre a conversa de teste e envia pelo
+próprio composer: texto, foto, PNG, vídeo, MP3, OGG, PDF, DOCX, CSV, TXT, vídeo como documento
+e figurinha (`fixtures/envio`). No fim lê no banco local o status de cada envio (SENT/DELIVERED/
+READ/FAILED + motivo do outbox). Use **somente** com uma conversa de teste, pelo nome exato.
+
+```
+# credenciais em qa-bot/.env (ignorado pelo git): OMNI_QA_EMAIL=... e OMNI_QA_PASSWORD=...
+.venv/bin/python omnichannel_send_battery.py --send-to "Maico 😎😎"
+```

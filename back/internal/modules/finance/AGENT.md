@@ -433,3 +433,11 @@ GET /retention/history (view/manage = finance.config.*).
 PUT /v1/finance/fiscal/customers/{id}: edição manual (nome, serviço, valor) com CAS pela
 versão e nova versão imutável marcada editedManually; CPF/CNPJ não muda.
 Testes: retention_test.go (memória para storage), fixture inclui 0322/0323.
+
+## Saúde da IA (alerta `ai_down`, 2026-12-09)
+
+`plus_ai_health.go` registra em `platform/aihealth` (fonte `finance_plus`) uma consulta global
+em `finance.plus_llm_runs`: falhas `provider_unavailable`/`invalid_response` seguidas desde o
+último `completed`/`insufficient_evidence`, na última hora (`stale_context` e `reserved` são
+neutros). Índice parcial `finance_plus_llm_runs_completed_idx` (migration 0339). Só contagem e
+horários. Ao criar status novo no ledger, revisar essa lista.

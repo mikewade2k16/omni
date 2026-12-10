@@ -77,53 +77,6 @@ func (s *InboundService) ResolveAccount(ctx context.Context, providerKey, slug s
 	return accountID, nil
 }
 
-// Verify autentica a requisicao via provider.VerifyWebhook, com a credencial resolvida por
-// conta+provider (decifrada pelo secretbox). Falha => ErrUnauthorized (401). O erro do
-// provider NUNCA carrega o body (canonico §10).
-//
-// ORDEM (deviacao documentada da C3): resolver a conta precede a verificacao, porque a
-// credencial e POR INSTANCIA (D-A) — sem a conta nao ha o que comparar. E o mesmo padrao
-// do site/http_ingest.go (resolve a source, depois valida a assinatura). O token global de
-// env do legado permitia verificar antes; o modelo multi-provider por conta nao.
-func (s *InboundService) Verify(ctx context.Context, accountID, providerKey string, hdr http.Header, body []byte) error {
-	provider, err := s.registry.Get(providerKey)
-	if err != nil {
-		return ErrNotFound
-	}
-	cred, err := s.resolveCredentials(ctx, accountID, providerKey, body)
-	if err != nil {
-		return err
-	}
-	if err := provider.VerifyWebhook(hdr, body, cred); err != nil {
-		// Nao propaga o erro do provider (pode conter detalhe de header): resposta generica.
-		return ErrUnauthorized
-	}
-	return nil
-}
-
-// VerifyChallenge handles provider subscription handshakes without exposing
-// credentials or letting a query parameter select a tenant. Providers that do
-// not implement the optional challenge contract are treated as out of scope.
-func (s *InboundService) VerifyChallenge(ctx context.Context, accountID, providerKey string, query map[string]string) (string, error) {
-	provider, err := s.registry.Get(providerKey)
-	if err != nil {
-		return "", ErrNotFound
-	}
-	verifier, ok := provider.(channel.WebhookChallengeVerifier)
-	if !ok {
-		return "", ErrNotFound
-	}
-	cred, err := s.resolveCredentials(ctx, accountID, providerKey, nil)
-	if err != nil {
-		return "", err
-	}
-	challenge, err := verifier.VerifyWebhookChallenge(query, cred)
-	if err != nil {
-		return "", ErrUnauthorized
-	}
-	return challenge, nil
-}
-
 // Ingest traduz o payload e persiste os eventos. Assume conta ja resolvida e requisicao ja
 // autenticada. Retorna o status agregado: se QUALQUER evento novo foi aceito => accepted;
 // se todos ja existiam => duplicate; se nada era de dominio => ignored.
@@ -185,6 +138,14 @@ func (s *InboundService) ingestOne(ctx context.Context, accountID, providerKey s
 		if s.qr != nil && ev.Session != nil && ev.Session.Connected {
 			s.qr.set(accountID, ev.InstanceName, "")
 		}
+		// Grava o estado para o monitor (desconexao vira alerta sem consultar o provider).
+		if ev.Session != nil && s.store != nil {
+			if instanceID, found, err := s.store.FindInstanceIDByName(ctx, accountID, providerKey, ev.InstanceName); err == nil && found {
+				if err := s.store.RecordInstanceConnection(ctx, accountID, instanceID, ev.Session.Connected, connectionSourceWebhook); err != nil && s.logger != nil {
+					s.logger.Warn("omnichannel_connection_state_record_failed", "account_id", accountID, "instance_id", instanceID)
+				}
+			}
+		}
 		return inboundIgnored, nil
 	}
 
@@ -211,6 +172,14 @@ func (s *InboundService) ingestOne(ctx context.Context, accountID, providerKey s
 		s.logger.Warn("omnichannel_webhook_unknown_instance",
 			"account_id", accountID, "provider", providerKey, "instance", ev.InstanceName)
 		return inboundIgnored, nil
+	}
+	// A Meta identifica o numero pelo phone_number_id; o dominio usa o NOME da instancia como
+	// instance_scope_key. Normalizar aqui mantem a mesma conversa quando o numero troca de
+	// provider (Evolution <-> Cloud) e faz o envio/janela acharem a instancia pelo nome.
+	if instanceID != "" {
+		if name, nameErr := s.store.InstanceNameByID(ctx, accountID, instanceID); nameErr == nil && name != "" {
+			ev.InstanceName = name
+		}
 	}
 
 	if ev.Message != nil && isWhatsAppGroupExternalID(ev.Message.ContactExternalID) {
@@ -265,6 +234,7 @@ func (s *InboundService) ingestOne(ctx context.Context, accountID, providerKey s
 			SocialParentID:       ev.Message.SocialParentID,
 			SocialIsLive:         ev.Message.SocialIsLive,
 			SocialReplyExpiresAt: ev.Message.SocialReplyExpiresAt,
+			AdReferral:           ev.Message.AdReferral,
 		}
 	}
 	if ev.Status != nil {
@@ -343,9 +313,13 @@ func (s *InboundService) ingestOne(ctx context.Context, accountID, providerKey s
 	}
 	if write.Reaction != nil {
 		if res.ReactionChanged {
-			s.publisher.PublishOmnichannelEvent(ctx, newInvalidationSignal(
-				accountID, RealtimeInvalidationReasonMessageChanged, time.Now(),
-			))
+			if strings.TrimSpace(res.MessageID) != "" {
+				s.publisher.PublishOmnichannelEvent(ctx, messageChangedEvent(accountID, "", res.MessageID))
+			} else {
+				s.publisher.PublishOmnichannelEvent(ctx, newInvalidationSignal(
+					accountID, RealtimeInvalidationReasonMessageChanged, time.Now(),
+				))
+			}
 		}
 		return inboundAccepted, nil
 	}
@@ -417,35 +391,6 @@ func triageEventFor(outcome DispatchOutcome) Event {
 		return EventAITriageDone
 	}
 	return EventAITriageFailed
-}
-
-// resolveCredentials monta as Credentials de (conta, provider): pega a instancia da conta
-// com credentials_ciphertext preenchido e decifra pelo secretbox. Sem ciphertext (ex.:
-// mock) => Credentials vazio. A chave crua NUNCA vai a log nem volta ao front.
-func (s *InboundService) resolveCredentials(ctx context.Context, accountID, providerKey string, body []byte) (channel.Credentials, error) {
-	instanceKey := ""
-	if provider, err := s.registry.Get(providerKey); err == nil {
-		if resolver, ok := provider.(channel.WebhookInstanceResolver); ok && len(body) > 0 {
-			instanceKey = resolver.WebhookInstanceKey(body)
-		}
-	}
-	cipherText, config, found, err := s.store.FindProviderCredentialForKey(ctx, accountID, providerKey, instanceKey)
-	if err != nil {
-		return channel.Credentials{}, err
-	}
-	cred := channel.Credentials{Config: config}
-	if !found || strings.TrimSpace(cipherText) == "" || s.secretBox == nil {
-		return cred, nil
-	}
-	token, err := s.secretBox.Decrypt(cipherText)
-	if err != nil {
-		// Falha ao decifrar e erro operacional (chave errada/dado adulterado). NUNCA
-		// vaza o ciphertext nem a chave; loga so o identificador da conta.
-		s.logger.Error("omnichannel_credential_decrypt_failed", "account_id", accountID, "provider", providerKey)
-		return channel.Credentials{}, err
-	}
-	cred.Token = token
-	return cred, nil
 }
 
 // maskEvent produz o payload_masked (triagem): telefone -> ultimos 4, corpo OMITIDO. Nunca

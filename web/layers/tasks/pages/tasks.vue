@@ -53,8 +53,11 @@ const {
 
 <template>
   <section
-    class="tasks-page space-y-4"
-    :class="{ 'tasks-page--side-editor-open': taskEditorOpen && taskEditorMode === 'side' }"
+    class="tasks-page"
+    :class="{
+      'tasks-page--board': viewMode === 'board',
+      'tasks-page--side-editor-open': taskEditorOpen && taskEditorMode === 'side',
+    }"
     :style="taskEditorCssVars"
   >
     <AdminPageHeader
@@ -140,29 +143,71 @@ const {
    A pagina de tasks precisa ser scroll container propria para conseguir
    exibir todas as tasks sem cortar. */
 .tasks-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
   flex: 1;
+  min-width: 0;
   min-height: 0;
   overflow-y: auto;
   padding-bottom: 1rem;
 }
 
+.tasks-page > * {
+  flex-shrink: 0;
+}
+
+.tasks-page--board {
+  overflow: hidden;
+}
+
 .tasks-page__board {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(300px, 1fr);
+  grid-auto-columns: 300px;
+  gap: 0.75rem;
   align-items: start;
+  min-height: 0;
 }
 
 .tasks-page__board-wrap {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
   scrollbar-gutter: stable;
+  scrollbar-width: auto;
+  scrollbar-color: rgb(var(--muted)) rgb(var(--surface-2));
+  padding-bottom: 0.5rem;
   transition:
     width 0.18s ease,
     max-width 0.18s ease;
 }
 
+.tasks-page__board-wrap::-webkit-scrollbar {
+  height: 12px;
+  width: 12px;
+}
+
+.tasks-page__board-wrap::-webkit-scrollbar-track {
+  background: rgb(var(--surface-2));
+}
+
+.tasks-page__board-wrap::-webkit-scrollbar-thumb {
+  background: rgb(var(--muted));
+}
+
 .tasks-page__board-column-body {
   display: flex;
   flex-direction: column;
+}
+
+.tasks-page__board-column-body > * {
+  flex-shrink: 0;
+}
+
+.tasks-page__board-column-head {
+  flex-shrink: 0;
 }
 
 .tasks-page__board-card--draft {
@@ -178,7 +223,10 @@ const {
 }
 
 .tasks-page__board-column {
-  min-height: 350px;
+  display: flex;
+  flex-direction: column;
+  min-height: 22rem;
+  overflow: hidden;
   border-top-width: 3px;
   transition:
     box-shadow 0.16s ease,
@@ -252,7 +300,7 @@ const {
 }
 
 .tasks-page__board-column-body {
-  min-height: 390px;
+  min-height: 0;
 }
 
 .tasks-page__board-column-handle {
@@ -1204,33 +1252,6 @@ const {
   padding: 0.45rem;
 }
 
-.tasks-toolbar__search-group {
-  display: inline-flex;
-  align-items: center;
-}
-
-.tasks-toolbar__search {
-  overflow: hidden;
-  max-width: 0;
-  opacity: 0;
-  margin-right: 0;
-  transition:
-    max-width 200ms ease-out,
-    opacity 160ms ease-out,
-    margin-right 200ms ease-out;
-}
-
-.tasks-toolbar__search.is-open {
-  max-width: 260px;
-  opacity: 1;
-  margin-right: 0.25rem;
-}
-
-.tasks-toolbar__search input {
-  height: 1.85rem;
-  font-size: 0.82rem;
-}
-
 .tasks-toolbar__chips {
   display: inline-flex;
   align-items: center;
@@ -1334,11 +1355,6 @@ const {
   color: rgb(var(--warning));
 }
 
-.tasks-toolbar__spacer {
-  flex: 1 1 auto;
-  min-width: 0.25rem;
-}
-
 .tasks-toolbar__view-seg {
   display: inline-flex;
   align-items: center;
@@ -1426,16 +1442,6 @@ const {
 .tasks-toolbar__menu-info-sep {
   margin: 0 0.35rem;
   opacity: 0.5;
-}
-
-@media (max-width: 879px) {
-  .tasks-toolbar__stats {
-    display: none;
-  }
-
-  .tasks-toolbar__search.is-open {
-    max-width: 160px;
-  }
 }
 
 .tasks-page__board-card-inline .omni-select-menu-input__trailing {

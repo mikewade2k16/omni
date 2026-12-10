@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+
+	"github.com/mikewade2k16/lista-da-vez/back/internal/platform/aihealth"
 )
 
 // Status possiveis de um plano de IA (contrato C4). O ciclo de vida e:
@@ -276,6 +278,12 @@ func (s *Service) ApplyPlanResult(ctx context.Context, id string, cb AIPlanCallb
 	// accountID vazio => o store resolve so pelo id (callback sem escopo de conta).
 	if _, err = s.store.SetAIPlanResult(ctx, "", id, status, content, strings.TrimSpace(cb.Error)); err != nil {
 		return mapNotFound(err)
+	}
+	// Saude da IA (alerta ai_down): o callback e o desfecho do gerador de plano.
+	if status == planStatusDone {
+		aihealth.RecordOK(aihealth.SourceCalendarPlan)
+	} else {
+		aihealth.RecordError(aihealth.SourceCalendarPlan)
 	}
 	// Realtime (C11): avisa o painel que o plano transicionou (o front encerra o polling
 	// do modal de IA). accountID sai da linha (current), nao do callback sem escopo.

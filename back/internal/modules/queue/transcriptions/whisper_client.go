@@ -10,6 +10,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/mikewade2k16/lista-da-vez/back/internal/platform/aihealth"
 )
 
 const (
@@ -73,6 +75,13 @@ func (client *WhisperClient) Transcribe(ctx context.Context, audio OpenedAudio) 
 }
 
 func (client *WhisperClient) TranscribeWithOptions(ctx context.Context, audio OpenedAudio, options TranscriptionOptions) (string, error) {
+	text, err := client.transcribeOnce(ctx, audio, options)
+	// Saude da IA (alerta ai_down): cada tentativa conta; cancelamento nao.
+	aihealth.Record(aihealth.SourceQueueTranscription, err)
+	return text, err
+}
+
+func (client *WhisperClient) transcribeOnce(ctx context.Context, audio OpenedAudio, options TranscriptionOptions) (string, error) {
 	model := strings.TrimSpace(options.Model)
 	if model == "" {
 		model = client.model

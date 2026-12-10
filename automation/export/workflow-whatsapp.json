@@ -294,9 +294,8 @@
         "parameters": {
           "model": {
             "__rl": true,
-            "mode": "list",
-            "value": "gpt-5.3-chat-latest",
-            "cachedResultName": "gpt-5.3-chat-latest"
+            "mode": "id",
+            "value": "={{ $('Get runtime config').first().json.models.find(model => model.role === 'chat').modelId }}"
           },
           "builtInTools": {},
           "options": {}
@@ -1508,6 +1507,6 @@
       "templateCredsSetupCompleted": true
     },
     "pinData": {},
-    "versionId": "4e66049b-72ba-4361-99a3-b3a2960471b8"
+    "versionId": "f77c3995-4e19-4db8-a764-4daf1a5afae6"
   }
 ]

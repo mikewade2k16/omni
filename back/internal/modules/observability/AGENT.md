@@ -9,6 +9,33 @@ do navegador. A instrumentação fica em `internal/platform/observability`. O ru
 
 ## Rotas
 
+Presenca por projeto (0335): `/status` acrescenta audience (90 s). Omni e count
+distinct user_id; cardapios usam sessoes por restaurante, com account+restaurant
+nos joins e exclusao de bots identificados. Crow usa presenca anonima propria,
+POST `/v1/public/observability/presence`, token apenas no proxy PHP do servidor;
+fonte determinada pelo hash do token, nunca por parametro do navegador. Nao retorna
+identificadores pessoais. API rejeita fonte forjada/JSON extra, limita corpo e taxa.
+Obs public_sources/public_presence sao globais e leitura permanece platform_admin.
+Crow so recebe sinal nas views site/crow/*; outras bios/clientes nao sao alterados.
+Configurador em scripts/monitoring/configure-public-presence.py preserva credenciais
+existentes; segredo fora do Git/web root. Ativacao local pendente de Docker operacional.
+
+Entrada operacional (2026-12-03): `GET /v1/admin/observability/status`, mesmo gate
+platform_admin, devolve projecao minima: runtime do supervisor, containers recentes,
+idade do agente, estado do banco e ate 100 alertas abertos. Nao carrega series,
+usuarios online, queries ou logs. `vpsRuntime` e chave INTERNA de `obs.settings`,
+nao aceita pelo PUT de settings: projecao somente para leitura da telemetria SQLite
+do host. O supervisor publica por psql com parametro quoted a cada 60 s, sem segredos.
+Publicacao recente nao rejuvenesce as sondas: checkedAt de cada alvo e preservado.
+O front exige frescor em cada fonte e nunca trata ausencia de dados como saudavel.
+Graficos da entrada: ate 48 pontos horarios de `obs.http_requests source=live`,
+com requisicoes, 5xx e p95 real por hora. Ultimas 24 horas fechadas sao exibidas;
+as 24 anteriores so sao comparadas com registros nas 24 horas de ambas as janelas.
+Lacunas nao viram zero. Consulta agregada no banco, timeout 5 s, cache por instancia
+de 60 s; falha do historico nao derruba o estado atual. Recursos atuais: disco
+do agente e memoria por container, respeitando idade das amostras. Referencia de
+lentidao vem da regra `slow_route`, nao de uma nota inventada.
+
 Todas em `/v1/admin/observability`, exigem `RequireRoles(platform_admin)`: a
 telemetria é global e atravessa tenants. Envelope `{ "data": ... }`. Parâmetro `days`
 de 1 a 90 (padrão 7).
@@ -59,6 +86,9 @@ responde 202. Eventos inválidos são descartados um a um.
   critical nas primeiras 24 h (depois warn) e issue high (falhou) ou medium (lento).
 - `alerts.go` (laço e sincronização com `obs.alerts`), `alerts_rules.go` + `alerts_rules_extra.go` (regras puras da
   tabela do SPEC), `alerts_notify.go` (anti-spam e texto do e-mail).
+- `alerts_rules_ai.go`: `ai_down` (IA fora do ar fora do omnichannel), um alerta por fonte de
+  `platform/aihealth`. `AlertMetrics` lê `aihealth.Snapshot` direto (contadores em memória +
+  sondas SQL registradas por finance e customerintelligence); erro de sonda descarta a rodada.
 - `service_integrations.go` / `store_integrations.go`: aba Integrações.
 - `store.go` / `store_runs.go`: SQL somente no schema `obs`, sempre com
   `WithoutTracing`.
@@ -98,8 +128,8 @@ subestimado e as taxas de 5xx e de 400/422, superestimadas).
 `contract_errors`, `route_4xx_spike` e `deploy_regression` (`alerts_rules_contract.go`) pegam
 recurso quebrado que não derruba a API: em 2026-11-27 o save de roteiros devolveu 400
 `invalid_body` a todo "+ Linha" e só o cliente percebeu. `deploy_regression` lê `obs.deploys`
-(gravado pelo `run-deploy`) e compara erros por rota antes e depois do último deploy. `container_down` trata qualquer container
-fora de `running` como crítico, inclusive jobs one-shot que terminam em `exited`.
+(gravado pelo `run-deploy`) e compara erros por rota antes e depois do último deploy.
+`container_down` usa `ShouldBeUp`; jobs sem policy e saídas limpas não geram alerta.
 
 ## Configurações pelo painel (2.1 a 2.3; migration 0333)
 
@@ -109,6 +139,14 @@ O contrato dos três documentos editáveis tem exemplo compartilhado em `testdat
 `weeklyReport` (editáveis) e `weeklyReport.state` (interna). As variáveis `OBS_ALERT_*` valem só
 quando a chave não existe ou os destinatários estão vazios. Contratos em `observability/SPEC.md`.
 
+`vpsReports` tambem e editavel por GET/PUT `/settings` (mesmo gate platform_admin):
+`enabled`, `morning`, `evening`, `timezone`, `weeklyEnabled`, `weekday` (domingo=0),
+`weeklyTime`, `recipients`. Validacao em `settings_vps.go`: HH:MM, manha antes da noite,
+dia 0..6, fuso IANA e e-mails. Inicial: 07:00/22:00 em Aracaju (`America/Maceio`),
+semanal segunda 08:00. O supervisor do host le somente essa chave, mantem cache valido
+quando o banco cai e executa os envios; esta API apenas configura. Sem mudanca de schema
+nem credenciais. Independente do semanal de performance ja existente.
+
 | rota                                                  | uso                                                                               |
 | ----------------------------------------------------- | --------------------------------------------------------------------------------- |
 | `GET /settings`                                       | valores efetivos (banco sobre o padrão), `rulesCatalog`, `channel`, `weeklyState` |
@@ -117,7 +155,7 @@ quando a chave não existe ou os destinatários estão vazios. Contratos em `obs
 | `GET /reports/weekly/preview`                         | `{subject,text}` do relatório com os dados de agora                               |
 | `POST /reports/weekly/send`                           | envia agora (204; 409 `alerts_not_configured`; 502)                               |
 
-Arquivos: `settings.go` (tipos, catálogo de 22 regras, validação, silêncio, aplicação de regra),
+Arquivos: `settings.go` (tipos, catálogo de 29 regras, validação, silêncio, aplicação de regra),
 `settings_provider.go` (cache de 60 s, `Invalidate` após PUT, valor gravado inválido = padrão da
 chave), `store_settings.go`, `service_settings.go`, `http_settings.go` (rotas em
 `registerSettingsRoutes`), `alerts_email.go` (layout e prévia), `report_weekly.go` +
@@ -153,6 +191,33 @@ Regras em `notifyReason` (`alerts_notify.go`, testadas em `alerts_controls_test.
 
 ## Ajustes de alertas (containers, pool, tráfego real)
 
-- `container_down` só para restart_policy always|unless-stopped|on-failure parado, ou health unhealthy; policy `no`/vazia parada não alerta e não conta como "fora" na área containers (aparece como "parados de propósito"). `latestContainers` traz `restart_policy`/`exit_code` e só considera amostras dos últimos 10 min.
+- `container_down`: restart_policy always|unless-stopped|on-failure em restarting/dead, exited com exit_code não zero, ou health unhealthy. Exited com erro não comprova parada manual: o Tavola ficou em exited/255 por rede removida. Parada forçada também pode gerar alerta; a regra apenas avisa, não recupera. Saída limpa, policy `no`/vazia e created ficam fora. `latestContainers` traz `restart_policy`/`exit_code` e só considera amostras dos últimos 10 min. O supervisor separado em `scripts/monitoring` usa eventos/manutenção para autorizar recuperação; não depende desta API nem de seu banco.
 - `pool_saturation`: utilização >= 0.9 (3 amostras), canceledAcquireDelta > 0 (2) ou espera média > 50 ms por acquire (3). `emptyAcquireDelta` não é sinal de saturação.
 - Consultas de erros/alertas em `obs.http_requests` filtram `source = 'live'`. O agregado `obs.http_route_hourly` não tem coluna source e inclui o tráfego do runner (usado só em latência/painéis, não em alertas).
+
+## Omnichannel (2026-12-09)
+
+- `alerts_rules_omnichannel.go`: 7 regras `omni_*` (área `omnichannel`) lidas só das amostras
+  `source='omnichannel'` (nenhuma consulta ao `messaging.*` no motor de alertas). Amostra com mais de
+  5 min não alimenta regra; coletor que nunca rodou não alerta (deploy anterior ao coletor).
+- API oficial (2026-12-10): `omniCloudRules` lê `cloud` da amostra (`omnichannel/health_cloud.go`):
+  `omni_cloud_token_invalid` (erro 190 na última hora), `omni_cloud_number_restricted`
+  (368/131031/131048), `omni_cloud_send_failures` (>= 5 envios Meta com falha/h, configurável) e
+  `omni_cloud_templates_rejected`. Sem número na Meta, nenhuma dispara.
+- Por número (`omniCloudNumberRules`, 2026-12-10, alvo = instância):
+  - `omni_cloud_quality_low`: qualidade YELLOW (medium) ou RED (high), com a qualidade anterior
+    no texto.
+  - `omni_cloud_number_offline` (high): status do número fora de CONNECTED, ou verificação
+    falhando há 30 min ou mais. A dica cita o token para o erro 190.
+  - `omni_cloud_webhook_silent` (high): envios sem nenhum webhook de volta. As guardas contra
+    falso positivo ficam no `HealthSnapshot`: 3 ou mais envios, pelo menos 10 min de espera e
+    exclusão dos envios anteriores à troca de provider.
+  - Dedupe: uma instância que já está em `number_offline` não gera também o alerta genérico de
+    WhatsApp desconectado.
+  - Testado em `TestOmnichannelCloudNumberRules`.
+- Total: 37 regras.
+- `http_omnichannel.go`: `GET /omnichannel` da aba do painel. Lê `core.users`/`core.accounts` e o
+  nome do número em `messaging.whatsapp_instances` só para exibir (somente leitura, platform_admin).
+- Quem grava a amostra é o coletor em `platform/app/omnichannel_health.go` (retrato vindo de
+  `omnichannel.Service.HealthSnapshot` + `realtime.Service.OmnichannelRealtimeStats`). Formato em
+  `observability/SPEC.md`; desenho em `docs/omnichannel/REALTIME_POR_USUARIO.md`.

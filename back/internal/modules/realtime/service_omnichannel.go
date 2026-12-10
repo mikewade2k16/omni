@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -38,6 +40,14 @@ func (service *Service) PublishOmnichannelEvent(_ context.Context, evt omnichann
 	}
 
 	accountID := strings.TrimSpace(evt.AccountID)
+	if service.omni != nil {
+		// Entrega por usuario: mensagem/conversa viram ponteiro de mudanca e cada assinante
+		// recebe a projecao do seu escopo. Invalidacao continua opaca (escopo/historico).
+		if change, ok := omniChangeFromEvent(evt); ok {
+			service.omni.enqueue(change)
+			return
+		}
+	}
 	reason, ok := omnichannelInvalidationReason(strings.TrimSpace(evt.Type), evt.Payload)
 	if accountID == "" || !ok {
 		return
@@ -50,7 +60,7 @@ func (service *Service) PublishOmnichannelEvent(_ context.Context, evt omnichann
 	now := time.Now().UTC()
 	occurredAt := omnichannelOccurredAt(evt.Payload, now)
 
-	service.hub.Publish(omnichannelAccountTopic(accountID), Event{
+	event := Event{
 		Type:       omnichannelInvalidateEventType,
 		AccountID:  accountID,
 		ResourceID: "",
@@ -60,7 +70,34 @@ func (service *Service) PublishOmnichannelEvent(_ context.Context, evt omnichann
 			"occurredAt": occurredAt.Format(time.RFC3339Nano),
 		},
 		SavedAt: now,
-	})
+	}
+	if service.omni != nil {
+		frame, err := json.Marshal(event)
+		if err == nil {
+			service.omni.broadcastInvalidation(accountID, frame,
+				reason != omnichannelInvalidateReasonMessageChanged)
+		}
+		return
+	}
+	service.hub.Publish(omnichannelAccountTopic(accountID), event)
+}
+
+// SetOmnichannelProjector liga a entrega por usuario. Sem projetor (ou com
+// OMNICHANNEL_REALTIME_MODE=invalidate no app) o canal fica no modo legado.
+func (service *Service) SetOmnichannelProjector(projector OmnichannelProjector, logger *slog.Logger) {
+	if projector == nil {
+		service.omni = nil
+		return
+	}
+	service.omni = newOmniFanout(projector, logger)
+}
+
+// OmnichannelRealtimeStats devolve o retrato do canal (Enabled=false no modo legado).
+func (service *Service) OmnichannelRealtimeStats() OmnichannelRealtimeStats {
+	if service.omni == nil {
+		return OmnichannelRealtimeStats{}
+	}
+	return service.omni.stats()
 }
 
 // omnichannelInvalidationReason converte os tres tipos ricos legados em invalidacao e aceita o
@@ -141,6 +178,11 @@ func (service *Service) HandleOmnichannelSocket(w http.ResponseWriter, r *http.R
 	accountID, err := service.resolveOmnichannelAccount(r.Context(), principal, r)
 	if err != nil {
 		service.writeRealtimeAccessError(w, r, err, "Canal de atendimento invalido.", "Canal de atendimento nao encontrado.")
+		return
+	}
+
+	if service.omni != nil {
+		service.serveOmnichannelPayloadSocket(w, r, principal, accountID)
 		return
 	}
 

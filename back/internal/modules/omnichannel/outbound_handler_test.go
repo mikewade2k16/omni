@@ -89,7 +89,7 @@ func (f *fakeOutboundStore) DispatchOutbound(_ context.Context, _, _ string,
 	result.Dispatched = true
 	return result, nil
 }
-func (f *fakeOutboundStore) MarkMessageFailed(_ context.Context, _, messageID string) (time.Time, error) {
+func (f *fakeOutboundStore) MarkMessageFailed(_ context.Context, _, messageID, _ string) (time.Time, error) {
 	f.failedID = messageID
 	return time.Now(), nil
 }
@@ -257,5 +257,36 @@ func TestOutboundHandlerTransientKeepsPending(t *testing.T) {
 	}
 	if store.failedID != "" {
 		t.Errorf("MarkMessageFailed nao deveria ter sido chamado (transitorio), got %q", store.failedID)
+	}
+}
+
+// Grupo (JID @g.us) e Instagram nao tem telefone: o destino e o id externo da conversa.
+// Antes o worker exigia contact_phone e todo envio a grupo pelo painel morria sem motivo.
+func TestOutboundHandlerGroupWithoutPhoneUsesExternalID(t *testing.T) {
+	data := baseSendData()
+	data.ToPhone = nil
+	data.ToExternalID = "120363336492399002@g.us"
+	store := &fakeOutboundStore{data: data}
+	provider := &stubProvider{}
+	h := NewOutboundHandler(store, channel.NewRegistry(provider), nil, &capturePublisher{}, nil)
+
+	if err := h.Handle(context.Background(), newJob(t, 1)); err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	if provider.calls != 1 || store.sentID != "msg-1" {
+		t.Fatalf("provider.calls=%d sentID=%q, want envio ao grupo", provider.calls, store.sentID)
+	}
+}
+
+func TestOutboundFailureCodeNeverEmpty(t *testing.T) {
+	cases := map[string]error{
+		"no_instance":    &jobs.StatusError{Unrecoverable: true, Err: errOutboundNoInstance},
+		"no_destination": &jobs.StatusError{Unrecoverable: true, Err: errOutboundNoDestination},
+		"send_failed":    errors.New("evolution: 500"),
+	}
+	for want, err := range cases {
+		if got := failureCode(err); got != want {
+			t.Errorf("failureCode(%v) = %q, want %q", err, got, want)
+		}
 	}
 }

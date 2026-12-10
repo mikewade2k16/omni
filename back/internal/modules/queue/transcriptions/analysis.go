@@ -12,6 +12,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/mikewade2k16/lista-da-vez/back/internal/platform/aihealth"
 )
 
 const defaultAttendancePrompt = `Você analisa atendimentos presenciais de varejo em português do Brasil.
@@ -181,6 +183,13 @@ func (analyzer *N8nAnalyzer) Analyze(ctx context.Context, recording Recording, c
 	if strings.TrimSpace(apiKey) == "" {
 		return AnalysisResult{}, errors.New("attendance analysis api key missing")
 	}
+	// Saude da IA (alerta ai_down): so conta depois das pre-condicoes de configuracao.
+	result, err := analyzer.analyzeOnce(ctx, recording, config, apiKey)
+	aihealth.Record(aihealth.SourceQueueAnalysis, err)
+	return result, err
+}
+
+func (analyzer *N8nAnalyzer) analyzeOnce(ctx context.Context, recording Recording, config AnalysisConfig, apiKey string) (AnalysisResult, error) {
 	payload := map[string]any{
 		"transcript": recording.TranscriptText,
 		"context": map[string]any{

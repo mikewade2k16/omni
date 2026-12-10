@@ -359,6 +359,25 @@ normalizacao e regra de calculo reais.
 
 ---
 
+## Conexão mock no Omnichannel — somente teste (2026-12-09)
+
+O adapter `mock` não possui WhatsApp real. A instância local `omni-main` foi criada
+por bootstrap sem provider explícito e exibida indevidamente como conectada no
+piloto Evolution. O frontend agora identifica o provider, mostra o marcador MOCK
+ao admin e não considera simulação como canal real pronto. A conexão Evolution
+real voltou a ser a default na conta Crow, desativando o mock vazio e preservando todo
+o histórico. Alvo: manter mock restrito a testes e exigir provider real no cadastro;
+o frontend de novas conexões solicita Evolution explicitamente.
+
+## Credencial OpenAI do workflow WhatsApp — ativo (2026-12-07)
+
+O workflow de `automation` usa uma cópia cifrada no cofre do n8n, alinhada localmente
+à chave do Crow Assistant. Essa cópia ainda é legado, não uma referência dinâmica
+ao cofre canônico `messaging.ai_credentials`. Rotacionar a chave do Assistant exige
+reconciliar explicitamente a credencial exclusiva desse workflow. O alvo é resolver
+a credencial server-side pelo cofre canônico sem manter cópia independente no n8n.
+Status: remoção pendente; demais workflows e suas credenciais permanecem preservados.
+
 ## Infra do princípio
 
 - [x] **Marcador visível no front (só `platform_admin`)** — `web/app/components/admin/LegacyMarker.vue` (badge "LEGADO"/"MOCK"/"localStorage", visível só p/ platform_admin). Plugado em `/operacao/usuarios` (item 1). **Plugar nas demais telas que dependem de legado/mock conforme forem encontradas.**

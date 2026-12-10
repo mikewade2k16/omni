@@ -51,7 +51,7 @@ func (p *Provider) Capabilities() channel.Capabilities {
 	return channel.Capabilities{
 		SupportsTemplates: true,
 		Requires24hWindow: true,
-		SupportsReaction:  false,
+		SupportsReaction:  true,
 		SupportsSticker:   false,
 		SupportsGroups:    false,
 		MaxMediaBytes:     64 << 20,
@@ -138,6 +138,26 @@ func (p *Provider) WebhookInstanceKey(body []byte) string {
 	return ""
 }
 
+// WebhookInstanceKeys lista os phone_number_id distintos do corpo, na ordem em que aparecem.
+func (p *Provider) WebhookInstanceKeys(body []byte) []string {
+	var envelope webhookEnvelope
+	if json.Unmarshal(body, &envelope) != nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	var keys []string
+	for _, entry := range envelope.Entry {
+		for _, change := range entry.Changes {
+			key := strings.TrimSpace(change.Value.Metadata.PhoneNumberID)
+			if key != "" && !seen[key] {
+				seen[key] = true
+				keys = append(keys, key)
+			}
+		}
+	}
+	return keys
+}
+
 // VerifyWebhook authenticates X-Hub-Signature-256 before ParseWebhook runs.
 func (p *Provider) VerifyWebhook(hdr http.Header, body []byte, cred channel.Credentials) error {
 	secrets, err := credentialsOf(cred)
@@ -187,8 +207,16 @@ func (p *Provider) SendMessage(ctx context.Context, cred channel.Credentials, ou
 		return channel.SendResult{Status: "FAILED"}, err
 	}
 	phoneID := phoneNumberID(cred.Config, out.InstanceName)
-	if phoneID == "" || strings.TrimSpace(out.ToPhone) == "" {
+	out.ToPhone = firstNonEmpty(digitsOnly(out.ToPhone), digitsOnly(strings.Split(out.ToExternalID, "@")[0]))
+	if phoneID == "" || out.ToPhone == "" {
 		return channel.SendResult{Status: "FAILED"}, errInvalidConfig
+	}
+	if out.MediaPrivate && strings.TrimSpace(out.MediaURL) != "" {
+		mediaID, err := p.uploadMedia(ctx, cred.Config, secrets.AccessToken, version, phoneID, out)
+		if err != nil {
+			return channel.SendResult{Status: "FAILED"}, err
+		}
+		out.MediaURL = mediaID
 	}
 	payload, err := messagePayload(out)
 	if err != nil {
@@ -261,10 +289,6 @@ func (p *Provider) DownloadMedia(ctx context.Context, cred channel.Credentials, 
 	}, nil
 }
 
-func (p *Provider) SendReaction(context.Context, channel.Credentials, channel.ReactionInput) error {
-	return errUnsupportedAction
-}
-
 func (p *Provider) ListTemplates(ctx context.Context, cred channel.Credentials) ([]channel.Template, error) {
 	secrets, err := credentialsOf(cred)
 	if err != nil {
@@ -316,10 +340,36 @@ type limitedReadCloser struct {
 
 func (r *limitedReadCloser) Close() error { return r.closer.Close() }
 
-type httpError struct{ status int }
+// httpError carrega so o status HTTP e o codigo numerico da Graph API (ex.: 190 token
+// expirado, 131047 fora da janela). Nunca a mensagem nem o corpo do provider.
+type httpError struct {
+	status int
+	code   int
+}
 
-func (e *httpError) Error() string       { return fmt.Sprintf("meta whatsapp: upstream status %d", e.status) }
+func (e *httpError) Error() string {
+	if e.code > 0 {
+		return fmt.Sprintf("meta whatsapp: upstream status %d code %d", e.status, e.code)
+	}
+	return fmt.Sprintf("meta whatsapp: upstream status %d", e.status)
+}
 func (e *httpError) HTTPStatusCode() int { return e.status }
+func (e *httpError) ProviderErrorCode() string {
+	if e.code <= 0 {
+		return ""
+	}
+	return "meta_" + strconv.Itoa(e.code)
+}
+
+func graphError(response *http.Response) *httpError {
+	var parsed struct {
+		Error struct {
+			Code int `json:"code"`
+		} `json:"error"`
+	}
+	_ = json.NewDecoder(io.LimitReader(response.Body, 8<<10)).Decode(&parsed)
+	return &httpError{status: response.StatusCode, code: parsed.Error.Code}
+}
 
 func (p *Provider) doJSON(ctx context.Context, config map[string]string, token, method, path string, body any, out any) error {
 	var reader io.Reader
@@ -348,7 +398,7 @@ func (p *Provider) doJSON(ctx context.Context, config map[string]string, token, 
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return &httpError{status: response.StatusCode}
+		return graphError(response)
 	}
 	if out == nil {
 		return nil
