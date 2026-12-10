@@ -391,7 +391,9 @@ if [ -f $releaseDirQ/Caddyfile ]; then
   if ! cmp -s $releaseDirQ/Caddyfile deploy/caddy/Caddyfile; then
     # cat preserva o inode do bind mount de arquivo unico (cp/mv quebraria o mount).
     if [ -f deploy/caddy/Caddyfile ]; then cat $releaseDirQ/Caddyfile > deploy/caddy/Caddyfile; else cp $releaseDirQ/Caddyfile deploy/caddy/Caddyfile; fi
-    docker compose --env-file $envFileQ -f docker-compose.prod.yml exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile || echo 'Aviso: caddy reload falhou; Caddyfile anterior segue ativo.' >&2
+    # < /dev/null: este script chega pela STDIN do bash remoto; sem isso o `exec` consome o
+    # resto dele e o IMAGE_TAG abaixo nunca e gravado (deploy 2026-12-10 subiu a tag antiga).
+    docker compose --env-file $envFileQ -f docker-compose.prod.yml exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile < /dev/null || echo 'Aviso: caddy reload falhou; Caddyfile anterior segue ativo.' >&2
   fi
 fi
 if grep -q '^IMAGE_TAG=' $envFileQ; then
@@ -399,6 +401,7 @@ if grep -q '^IMAGE_TAG=' $envFileQ; then
 else
   printf 'IMAGE_TAG=%s\n' $tagQ >> $envFileQ
 fi
+grep -qx "IMAGE_TAG=$Tag" $envFileQ || { echo "ERRO: IMAGE_TAG=$Tag nao foi gravado em $envFile." >&2; exit 1; }
 grep '^IMAGE_TAG=' $envFileQ
 "@
 Invoke-RemoteCommand -Description "Gravando IMAGE_TAG=$Tag em $envFile" -Command $setTagCmd
@@ -421,7 +424,7 @@ export DOCKER_CONFIG="`$ghcr_auth_dir"
 # 6. Pull + up SEM build (a VPS nunca compila).
 $imagePull = if ($ImageArchive -or $UseLoadedImages -or $tunnelOk) { "docker image inspect ghcr.io/mikewade2k16/omni-api:$Tag ghcr.io/mikewade2k16/omni-web:$Tag >/dev/null" } else { "docker compose $composeArgs pull api web" }
 $deployCmd = Get-Content -LiteralPath (Join-Path $scriptDir 'rollout-app.sh') -Raw
-$deployCmd = $deployCmd.Replace('@REMOTE_PATH@', $remotePathQ).Replace('@ENV_FILE@', $envFileQ).Replace('@RELEASE_DIR@', $releaseDirQ).Replace('@REGISTRY_AUTH@', $registryAuthSetup).Replace('@IMAGE_PULL_QUOTED@', (Convert-ToBashSingleQuoted $imagePull)).Replace('@FORCE_RECREATE@', $forceRecreateFlag).Replace('@PUBLIC_URL@', (Convert-ToBashSingleQuoted $publicBaseUrl))
+$deployCmd = $deployCmd.Replace('@REMOTE_PATH@', $remotePathQ).Replace('@ENV_FILE@', $envFileQ).Replace('@RELEASE_DIR@', $releaseDirQ).Replace('@REGISTRY_AUTH@', $registryAuthSetup).Replace('@IMAGE_PULL_QUOTED@', (Convert-ToBashSingleQuoted $imagePull)).Replace('@FORCE_RECREATE@', $forceRecreateFlag).Replace('@PUBLIC_URL@', (Convert-ToBashSingleQuoted $publicBaseUrl)).Replace('@TAG@', $Tag)
 Invoke-RemoteCommand -Description "Pull + up --no-build (api web) no $Environment" -Command $deployCmd
 
 # 7. Omnichannel opcional: reconcilia Evolution e seu banco proprio. O up normal

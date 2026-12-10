@@ -223,7 +223,7 @@ test(
   'tempos remotos preservam rollout e rollback sem acessar Docker nem VPS',
   { skip: process.platform === 'win32' },
   (t) => {
-    for (const failure of ['none', 'up', 'http']) {
+    for (const failure of ['none', 'up', 'image', 'http']) {
       const directory = mkdtempSync(join(tmpdir(), 'omni-deploy-rollout-'))
       t.after(() => rmSync(directory, { recursive: true, force: true }))
       const release = join(directory, '.deploy', 'test')
@@ -243,6 +243,7 @@ test(
         ),
         '@FORCE_RECREATE@': '',
         '@PUBLIC_URL@': 'http://example.invalid',
+        '@TAG@': 'new-tag',
       }
       let rollout = readFileSync(
         new URL('./rollout-app.sh', import.meta.url),
@@ -253,6 +254,9 @@ test(
       const stubs = `
 docker() {
   if [[ "$FAILURE" == up && "$*" == *"up -d"* && ! -f "$ONCE" ]]; then touch "$ONCE"; return 9; fi
+  if [[ "$1" == inspect ]]; then
+    if [[ "$FAILURE" == image ]]; then echo "ghcr.io/x/omni-api:old-tag"; else echo "ghcr.io/x/omni-api:new-tag"; fi
+  fi
   return 0
 }
 curl() { if [[ "$FAILURE" == http ]]; then return 22; fi; return 0; }
@@ -273,7 +277,7 @@ export -f docker curl
       })
       assert.equal(
         result.status,
-        failure === 'none' ? 0 : failure === 'up' ? 9 : 22,
+        failure === 'none' ? 0 : failure === 'up' ? 9 : failure === 'image' ? 1 : 22,
         result.stderr,
       )
       const expectedEnv = failure === 'none' ? 'IMAGE_TAG=new' : 'IMAGE_TAG=old'
@@ -303,6 +307,7 @@ export -f docker curl
           [
             'remote.images.pull',
             'remote.containers.health',
+            'remote.images.verify',
             'remote.http.health',
             'remote.http.web',
           ],
