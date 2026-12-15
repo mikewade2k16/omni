@@ -27,7 +27,13 @@ describe('storage limits', () => {
       audioMaxBytes: 15 * 1024 * 1024,
       documentMaxBytes: 20 * 1024 * 1024,
     })
-    expect(storageSettingsToDraft({ ...input, updatedAt: '2026-07-28T00:00:00Z' })).toEqual({
+    expect(
+      storageSettingsToDraft({
+        ...input,
+        maxObjectBytes: 25 * 1024 * 1024,
+        updatedAt: '2026-07-28T00:00:00Z',
+      }),
+    ).toEqual({
       uploadsEnabled: true,
       billingCycleDay: 27,
       storageGigabytes: 9,

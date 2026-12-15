@@ -4,7 +4,7 @@ import OmniSwitchInput from '../../../../layers/tasks/components/omni/inputs/Omn
 import OmniTableColumnsConfig from '~/components/omni/table/OmniTableColumnsConfig.vue'
 import type {
   OmniFilterDefinition,
-  OmniSelectOption,
+  OmniFilterOption,
   OmniTableColumn,
 } from '~/types/omni/collection'
 
@@ -72,7 +72,7 @@ function nextModel(patch: Record<string, unknown>) {
   })
 }
 
-function normalizeSelectItems(options: OmniSelectOption[] | undefined) {
+function normalizeSelectItems(options: OmniFilterOption[] | undefined) {
   if (!Array.isArray(options)) {
     return []
   }
@@ -80,6 +80,14 @@ function normalizeSelectItems(options: OmniSelectOption[] | undefined) {
   return options
     .filter((option) => !(typeof option.value === 'string' && option.value.trim() === ''))
     .map((option) => ({ label: option.label, value: option.value }))
+}
+
+// Multiselect nao tem opcao booleana (sim/nao e filtro de select ou switch).
+function normalizeTagItems(options: OmniFilterOption[] | undefined) {
+  return normalizeSelectItems(options).filter(
+    (option): option is { label: string; value: string | number } =>
+      typeof option.value !== 'boolean',
+  )
 }
 
 function selectModelValue(key: string): string | number | undefined {
@@ -251,7 +259,7 @@ function onReset() {
         <div v-else-if="filter.type === 'multiselect'" class="omni-collection-filters__multi">
           <OmniTagsInput
             :model-value="multiselectModelValue(filter.key)"
-            :options="normalizeSelectItems(filter.options)"
+            :options="normalizeTagItems(filter.options)"
             :placeholder="filter.placeholder || filter.label"
             :disabled="props.loading"
             @update:model-value="onFilterChange(filter.key, $event)"
@@ -287,7 +295,7 @@ function onReset() {
         @reset="emit('reset-columns')"
       />
 
-      <slot name="actions"></slot>
+      <slot name="actions" />
 
       <UButton
         v-if="props.showReset"
@@ -301,7 +309,7 @@ function onReset() {
       />
     </div>
 
-    <slot name="below"></slot>
+    <slot name="below" />
   </div>
 </template>
 

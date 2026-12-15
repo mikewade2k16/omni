@@ -14,7 +14,7 @@ const tabs = computed(() =>
     {
       label: 'Clientes',
       path: '/inteligencia-clientes',
-      visible: access.canViewSubjects.value || access.canViewIntelligenceProfile.value,
+      visible: access.canViewSubjects.value,
     },
     {
       label: 'Segmentos',
@@ -22,37 +22,9 @@ const tabs = computed(() =>
       visible: access.canViewSegments.value,
     },
     {
-      label: 'Fontes',
-      path: '/inteligencia-clientes/fontes',
-      visible: access.canViewSources.value,
-    },
-    {
-      label: 'Prompts',
-      path: '/inteligencia-clientes/prompts',
-      visible: access.canViewPrompts.value,
-    },
-    {
-      label: 'Atendimentos',
-      path: '/inteligencia-clientes/atendimentos',
-      visible: access.canViewRuns.value,
-    },
-    {
-      label: 'Auditoria',
-      path: '/inteligencia-clientes/auditoria',
-      visible: access.canViewAudit.value,
-    },
-    {
-      label: 'Portfolio',
-      path: '/inteligencia-clientes/portfolio',
-      visible: access.canViewPortfolio.value,
-    },
-    {
       label: 'Configuracoes',
       path: '/inteligencia-clientes/configuracoes',
-      visible:
-        access.canManageCustomerDataCapabilities.value ||
-        access.canViewIntelligenceProfile.value ||
-        access.canManageAgents.value,
+      visible: access.canManageCustomerDataCapabilities.value,
     },
   ].filter((tab) => tab.visible),
 )
@@ -67,7 +39,7 @@ function isActive(path: string): boolean {
 
 <template>
   <div class="ci-nav-wrap">
-    <nav class="ci-nav" aria-label="Inteligencia de clientes">
+    <nav class="ci-nav" aria-label="Dados de clientes">
       <NuxtLink
         v-for="tab in tabs"
         :key="tab.path"

@@ -3,11 +3,6 @@ import type { createApiRequest } from '~/utils/api-client'
 export type ApiRequest = ReturnType<typeof createApiRequest>
 export type ChannelBindingChannel = 'WHATSAPP' | 'INSTAGRAM'
 export type ChannelBindingMode = 'legacy' | 'shadow' | 'enforced'
-export type CustomerIntelligenceMode = 'off' | 'shadow' | 'on'
-export type CustomerIntelligenceFailurePolicy =
-  | 'legacy_fallback'
-  | 'retry_then_handoff'
-  | 'immediate_handoff'
 
 export interface ChannelClientBinding {
   id: string
@@ -46,8 +41,6 @@ export interface ChannelClientBindingException {
 
 export interface ChannelClientBindingPolicy {
   channelBindingMode: ChannelBindingMode
-  customerIntelligenceMode: CustomerIntelligenceMode
-  customerIntelligenceFailurePolicy: CustomerIntelligenceFailurePolicy
   revision: number
   updatedAt: string
 }
@@ -150,8 +143,6 @@ export function updateChannelClientBindingPolicy(
   api: ApiRequest,
   input: {
     channelBindingMode: ChannelBindingMode
-    customerIntelligenceMode: CustomerIntelligenceMode
-    customerIntelligenceFailurePolicy: CustomerIntelligenceFailurePolicy
     expectedRevision: number
   },
 ): Promise<ChannelClientBindingPolicy> {

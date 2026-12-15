@@ -4,7 +4,7 @@ import CustomerControlPlane from '~/components/customer-intelligence/settings/Cu
 definePageMeta({
   layout: 'dashboard',
   workspaceId: 'customer_intelligence',
-  pageLabel: 'Configuracoes de Customer Intelligence',
+  pageLabel: 'Configuracoes de dados de clientes',
 })
 </script>
 
@@ -12,7 +12,7 @@ definePageMeta({
   <div class="page-workspace">
     <CustomerIntelligencePageShell
       title="Ativacao e comportamento"
-      description="Painel-first para capabilities, modelos, credenciais, agentes, fontes e prompts, preservando guardrails de plataforma e writer unico."
+      description="Capabilities e writers do Customer Data, com guardrails de plataforma."
     >
       <CustomerControlPlane />
     </CustomerIntelligencePageShell>

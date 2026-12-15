@@ -290,7 +290,20 @@ export const operationTemplates = [
   },
 ]
 
-export function getOperationTemplateById(templateId) {
+type OperationTemplate = (typeof operationTemplates)[number]
+type ScoreWeightKey =
+  | 'scoreWeightConversion'
+  | 'scoreWeightSoldValue'
+  | 'scoreWeightQuality'
+  | 'scoreWeightPa'
+  | 'scoreWeightQueueDiscipline'
+
+// Templates podem trazer pesos proprios do score 360; sem eles vale DEFAULT_SCORE_WEIGHTS.
+export type OperationTemplateWithWeights = Omit<OperationTemplate, 'settings'> & {
+  settings: OperationTemplate['settings'] & Partial<Record<ScoreWeightKey, number>>
+}
+
+export function getOperationTemplateById(templateId: string): OperationTemplateWithWeights | null {
   return operationTemplates.find((template) => template.id === templateId) || null
 }
 

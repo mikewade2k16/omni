@@ -273,6 +273,10 @@ espelhados no contexto via `v-model` (`taskEditorMode`/`taskEditorWidth`); o boa
 `setTaskEditorMode` segue exposto (o `RoadmapModulesBoard` abre a task em modo `center`). Ajustes do
 comportamento do modal sao feitos no `OmniEntityDrawer` (um lugar so). Ver `docs/frontend/MODAL_TEMPLATE.md`.
 
+`ensureTasksWorkspaceReady` e `openTaskEditorById` voltaram ao contexto em 2026-12-12 (o commit
+5894ef1 os removeu e quebrou o roadmap). `openTaskEditorForRoadmapModule` hoje só abre uma task
+nova com o título do módulo: o vínculo task ↔ módulo do roadmap não existe mais no front.
+
 ### Itens genericos, status opcionais e progresso da task (2026-08-13)
 
 - `TaskItem.checklist` e a lista server-backed de itens armazenada em

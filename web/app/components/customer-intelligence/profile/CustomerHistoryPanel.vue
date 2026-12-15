@@ -1,21 +1,18 @@
 <script setup lang="ts">
 import type { CustomerRelationshipProfile } from '~/domain/customer-data/profile-types'
-import type { IntelligenceTimelineItem } from '~/domain/customer-intelligence/types'
 
 const props = defineProps<{
   profile: CustomerRelationshipProfile | null
-  timeline: IntelligenceTimelineItem[]
 }>()
 
-const items = computed(() => [
-  ...props.timeline,
-  ...(props.profile?.touchpointRefs ?? []).map((item) => ({
+const items = computed(() =>
+  (props.profile?.touchpointRefs ?? []).map((item) => ({
     id: item.id,
     kind: 'touchpoint',
     title: item.sourceKind,
     occurredAt: item.occurredAt,
   })),
-])
+)
 </script>
 
 <template>

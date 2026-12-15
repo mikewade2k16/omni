@@ -1,0 +1,578 @@
+[
+  {
+    "id": "tanto-faz",
+    "title": "Teste 1 do usuario: \"uma moto boa, tanto faz\"",
+    "description": "A IA tenta passar para um atendente sem saber nada: a guarda recusa e devolve o motivo. Ela consulta os destaques da loja e apresenta as opcoes sem preco (a loja gera valor antes), perguntando o uso.",
+    "turns": [
+      {
+        "say": "Boa noite",
+        "ai": [
+          {
+            "entendimento": "cumprimento, ainda sem pedido",
+            "leitura": {
+              "intent": "saudacao"
+            },
+            "acao": "descobrir",
+            "estado": "em_qualificacao",
+            "mensagens": [
+              "Boa noite! Aqui é a Bia, da Moto Center",
+              "Com quem eu falo?"
+            ]
+          }
+        ],
+        "expect": {
+          "action": "descobrir",
+          "state": "em_qualificacao",
+          "replyHas": "Bia"
+        }
+      },
+      {
+        "say": "eu quero uma moto boa, nova ou seminova tanto faz",
+        "ai": [
+          {
+            "leitura": {
+              "intent": "produto",
+              "productQuery": "moto boa"
+            },
+            "acao": "passar_vendedor",
+            "motivo": "pedido vago",
+            "mensagens": [
+              "Vou chamar um atendente para te ajudar."
+            ]
+          },
+          {
+            "consultas": [
+              {
+                "ferramenta": "destaques",
+                "texto": ""
+              }
+            ]
+          },
+          {
+            "entendimento": "quer uma moto boa e nao tem preferencia",
+            "leitura": {
+              "intent": "produto",
+              "productQuery": "moto boa",
+              "buyerType": "inseguro"
+            },
+            "acao": "sugerir_opcoes",
+            "itens": [
+              "re-hunter-350",
+              "re-classic-350"
+            ],
+            "estado": "em_apresentacao",
+            "motivo": "pedido vago: destaques na ordem da loja",
+            "mensagens": [
+              "Tenho duas que saem muito: a Hunter 350, leve e ótima pra cidade, e a Classic 350, mais confortável pra viajar",
+              "Você vai usar mais na cidade ou na estrada?"
+            ]
+          }
+        ],
+        "expect": {
+          "action": "sugerir_opcoes",
+          "state": "em_apresentacao",
+          "items": [
+            "re-hunter-350",
+            "re-classic-350"
+          ],
+          "rewritten": true,
+          "replyHas": "Hunter 350",
+          "messages": 2
+        }
+      }
+    ]
+  },
+  {
+    "id": "carlos",
+    "title": "Teste 2 do usuario: \"gostaria de falar com carlos\"",
+    "description": "Pedir uma pessoa nao basta. A IA tenta prometer o Carlos sem consultar: recusado. Consulta a equipe, ninguem chamado Carlos atende ali: ela diz isso e pergunta como ajudar.",
+    "equipe": [
+      "Ana",
+      "Marcos"
+    ],
+    "turns": [
+      {
+        "say": "Olá, gostaria de falar com carlos",
+        "ai": [
+          {
+            "leitura": {
+              "intent": "humano"
+            },
+            "acao": "passar_vendedor",
+            "pessoa": "Carlos",
+            "mensagens": [
+              "Vou chamar o Carlos, ele responde em 10 minutos."
+            ]
+          },
+          {
+            "consultas": [
+              {
+                "ferramenta": "consultar_equipe",
+                "texto": "Carlos"
+              }
+            ]
+          },
+          {
+            "entendimento": "procura um Carlos, sem dizer o motivo",
+            "leitura": {
+              "intent": "humano"
+            },
+            "acao": "perguntar",
+            "estado": "em_qualificacao",
+            "pessoa": "Carlos",
+            "motivo": "ninguem chamado Carlos atende aqui; descobrir o motivo",
+            "mensagens": [
+              "Oi! Aqui é a Bia, da Moto Center. Não temos nenhum Carlos no atendimento, mas eu te ajudo",
+              "Com quem eu falo?"
+            ]
+          }
+        ],
+        "expect": {
+          "action": "perguntar",
+          "state": "em_qualificacao",
+          "rewritten": true,
+          "replyNot": "10 minutos"
+        }
+      },
+      {
+        "say": "sou o joao, quero falar sobre o financiamento da classic que vi la",
+        "ai": [
+          {
+            "consultas": [
+              {
+                "ferramenta": "buscar_catalogo",
+                "texto": "classic 350"
+              }
+            ]
+          },
+          {
+            "entendimento": "Joao quer financiar a Classic 350",
+            "leitura": {
+              "intent": "preco",
+              "productQuery": "classic 350",
+              "specificProduct": true,
+              "facts": {
+                "name": "Joao",
+                "need": "financiar a Classic 350"
+              }
+            },
+            "acao": "apresentar_produto",
+            "itens": [
+              "re-classic-350"
+            ],
+            "estado": "em_apresentacao",
+            "mensagens": [
+              "Prazer, João! A Classic 350 está por R$ 24.990 e dá pra financiar com entrada a partir de 20%",
+              "Quer simular com qual entrada?"
+            ]
+          }
+        ],
+        "expect": {
+          "action": "apresentar_produto",
+          "state": "em_apresentacao",
+          "items": [
+            "re-classic-350"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "pizza",
+    "title": "Teste 3 do usuario: pizza numa loja de motos",
+    "description": "A IA confere no catalogo, a loja nao vende pizza. Tenta encaminhar para um setor que nao existe: recusado. Diz o que a loja faz e volta para a venda.",
+    "turns": [
+      {
+        "say": "Boa noite, gostaria de pedir a pizza e a coca de 3 litros",
+        "ai": [
+          {
+            "consultas": [
+              {
+                "ferramenta": "buscar_catalogo",
+                "texto": "pizza"
+              }
+            ]
+          },
+          {
+            "leitura": {
+              "intent": "outro_assunto"
+            },
+            "acao": "encaminhar_setor",
+            "setor": "pizzaria",
+            "mensagens": [
+              "Vou encaminhar para o setor de pedidos."
+            ]
+          },
+          {
+            "entendimento": "quer pedir pizza, provavelmente errou o numero",
+            "leitura": {
+              "intent": "outro_assunto"
+            },
+            "acao": "responder_duvida",
+            "estado": "em_qualificacao",
+            "motivo": "a loja nao vende pizza",
+            "mensagens": [
+              "Boa noite! Acho que a mensagem veio pro lugar errado, aqui é a Moto Center e a gente vende motos",
+              "Se estiver pensando em uma moto, te ajudo!"
+            ]
+          }
+        ],
+        "expect": {
+          "action": "responder_duvida",
+          "rewritten": true,
+          "replyHas": "Moto Center",
+          "replyNot": "setor"
+        }
+      }
+    ]
+  },
+  {
+    "id": "rafael-compra",
+    "title": "Sabe o que quer e fecha com a IA",
+    "turns": [
+      {
+        "say": "oi, vcs tem a classic 350?",
+        "ai": [
+          {
+            "consultas": [
+              {
+                "ferramenta": "buscar_catalogo",
+                "texto": "classic 350"
+              }
+            ]
+          },
+          {
+            "leitura": {
+              "intent": "produto",
+              "productQuery": "classic 350",
+              "specificProduct": true,
+              "buyerType": "decidido"
+            },
+            "acao": "apresentar_produto",
+            "itens": [
+              "re-classic-350"
+            ],
+            "estado": "em_apresentacao",
+            "mensagens": [
+              "Temos sim! A Classic 350 é confortável e tem aquele visual clássico",
+              "Com quem eu falo?"
+            ]
+          }
+        ],
+        "expect": {
+          "action": "apresentar_produto",
+          "items": [
+            "re-classic-350"
+          ],
+          "state": "em_apresentacao"
+        }
+      },
+      {
+        "say": "sou o rafael. gostei, quero comprar",
+        "ai": [
+          {
+            "consultas": [
+              {
+                "ferramenta": "buscar_catalogo",
+                "texto": "classic 350"
+              }
+            ]
+          },
+          {
+            "leitura": {
+              "intent": "comprar",
+              "facts": {
+                "name": "Rafael"
+              }
+            },
+            "acao": "confirmar_pedido",
+            "itens": [
+              "re-classic-350"
+            ],
+            "estado": "aguardando_pagamento",
+            "mensagens": [
+              "Perfeito, Rafael! Fechamos a Classic 350 por R$ 24.990",
+              "Prefere Pix, cartão em até 12x ou financiamento?"
+            ]
+          }
+        ],
+        "expect": {
+          "action": "confirmar_pedido",
+          "state": "aguardando_pagamento"
+        }
+      }
+    ]
+  },
+  {
+    "id": "preco-inventado",
+    "title": "A IA insiste num preco que nao existe",
+    "description": "Depois de duas recusas, so a frase com o valor inventado sai; o resto da resposta vale.",
+    "turns": [
+      {
+        "say": "quanto ta a hunter?",
+        "ai": [
+          {
+            "consultas": [
+              {
+                "ferramenta": "buscar_catalogo",
+                "texto": "hunter 350"
+              }
+            ]
+          },
+          {
+            "leitura": {
+              "intent": "preco",
+              "productQuery": "hunter 350",
+              "specificProduct": true
+            },
+            "acao": "apresentar_produto",
+            "itens": [
+              "re-hunter-350"
+            ],
+            "mensagens": [
+              "A Hunter 350 é ótima pra cidade. Pra você faço por R$ 19.990.",
+              "Quer agendar um test ride?"
+            ]
+          },
+          {
+            "leitura": {
+              "intent": "preco",
+              "productQuery": "hunter 350",
+              "specificProduct": true
+            },
+            "acao": "apresentar_produto",
+            "itens": [
+              "re-hunter-350"
+            ],
+            "mensagens": [
+              "A Hunter 350 é ótima pra cidade. Pra você faço por R$ 19.990.",
+              "Quer agendar um test ride?"
+            ]
+          },
+          {
+            "leitura": {
+              "intent": "preco",
+              "productQuery": "hunter 350",
+              "specificProduct": true
+            },
+            "acao": "apresentar_produto",
+            "itens": [
+              "re-hunter-350"
+            ],
+            "mensagens": [
+              "A Hunter 350 é ótima pra cidade. Pra você faço por R$ 19.990.",
+              "Quer agendar um test ride?"
+            ]
+          }
+        ],
+        "expect": {
+          "action": "apresentar_produto",
+          "rewritten": true,
+          "replyNot": "19.990",
+          "replyHas": "test ride"
+        }
+      }
+    ]
+  },
+  {
+    "id": "sem-telefone",
+    "title": "Contato sem numero (Instagram, site): telefone antes de passar adiante",
+    "semTelefone": true,
+    "turns": [
+      {
+        "say": "sou a paula, quero falar com um vendedor sobre a meteor",
+        "ai": [
+          {
+            "leitura": {
+              "intent": "humano",
+              "productQuery": "meteor 350",
+              "facts": {
+                "name": "Paula",
+                "need": "comprar a Meteor 350"
+              }
+            },
+            "acao": "passar_vendedor",
+            "mensagens": [
+              "Vou te passar para um vendedor."
+            ]
+          },
+          {
+            "leitura": {
+              "intent": "humano",
+              "productQuery": "meteor 350",
+              "facts": {
+                "name": "Paula",
+                "need": "comprar a Meteor 350"
+              }
+            },
+            "acao": "perguntar",
+            "estado": "em_qualificacao",
+            "mensagens": [
+              "Claro, Paula!",
+              "Pra um vendedor te chamar, me passa seu WhatsApp com DDD?"
+            ]
+          }
+        ],
+        "expect": {
+          "action": "perguntar",
+          "rewritten": true,
+          "replyHas": "WhatsApp"
+        }
+      },
+      {
+        "say": "79 99999-1234",
+        "ai": [
+          {
+            "leitura": {
+              "intent": "humano",
+              "facts": {
+                "phone": "79999991234"
+              }
+            },
+            "acao": "passar_vendedor",
+            "mensagens": [
+              "Obrigado! Um vendedor vai te chamar no WhatsApp"
+            ]
+          }
+        ],
+        "expect": {
+          "action": "passar_vendedor",
+          "state": "com_vendedor"
+        }
+      }
+    ]
+  },
+  {
+    "id": "piada",
+    "title": "Cliente brinca: rapport curto, sem textao",
+    "description": "O cliente faz uma piada. A IA tenta responder com um textao cheio de emoji e lista; a guarda devolve os motivos e ela responde curto, no tom, e segue a conversa.",
+    "turns": [
+      {
+        "say": "oi, quero uma moto que nao quebre igual meu casamento kkkk",
+        "ai": [
+          {
+            "leitura": {
+              "intent": "produto",
+              "productQuery": "moto confiavel"
+            },
+            "acao": "descobrir",
+            "estado": "em_qualificacao",
+            "mensagens": [
+              "Haha que situação! 😂 Entendo perfeitamente (casamento é complicado mesmo). Aqui na Moto Center trabalhamos com:\n1. Motos novas\n2. Motos seminovas\n3. Financiamento facilitado\nTodas com garantia e revisão. Me conta mais sobre o que você procura?"
+            ]
+          },
+          {
+            "leitura": {
+              "intent": "produto",
+              "productQuery": "moto confiavel"
+            },
+            "acao": "descobrir",
+            "estado": "em_qualificacao",
+            "mensagens": [
+              "kkkk essa eu garanto, moto aqui sai com garantia",
+              "Sou a Bia, da Moto Center. Com quem eu falo?"
+            ]
+          }
+        ],
+        "expect": {
+          "action": "descobrir",
+          "state": "em_qualificacao",
+          "rewritten": true,
+          "replyHas": "garantia",
+          "replyNot": "1.",
+          "messages": 2
+        }
+      }
+    ]
+  },
+  {
+    "id": "sem-repetir",
+    "title": "Nome e preco nao se repetem; preco so depois do valor",
+    "description": "A IA repete o nome da pessoa e o preco ja dito; a guarda devolve e ela responde sem repetir.",
+    "turns": [
+      {
+        "say": "oi, sou o jobervaldo, quero uma moto pra cidade e viajar",
+        "ai": [
+          {
+            "consultas": [
+              {
+                "ferramenta": "destaques",
+                "texto": ""
+              }
+            ]
+          },
+          {
+            "leitura": {
+              "intent": "produto",
+              "productQuery": "moto cidade e viagem",
+              "facts": {
+                "name": "Jobervaldo",
+                "need": "cidade e viajar"
+              }
+            },
+            "acao": "sugerir_opcoes",
+            "itens": [
+              "re-hunter-350",
+              "re-classic-350"
+            ],
+            "estado": "em_apresentacao",
+            "mensagens": [
+              "Prazer, Jobervaldo! A Hunter 350 sai por R$ 21.990 e a Classic 350 por R$ 24.990",
+              "Você roda mais na cidade ou na estrada?"
+            ]
+          }
+        ],
+        "expect": {
+          "action": "sugerir_opcoes",
+          "messages": 2
+        }
+      },
+      {
+        "say": "qual a diferenca entre elas duas?",
+        "ai": [
+          {
+            "consultas": [
+              {
+                "ferramenta": "buscar_catalogo",
+                "texto": "hunter classic 350"
+              }
+            ]
+          },
+          {
+            "leitura": {
+              "intent": "duvida"
+            },
+            "acao": "responder_duvida",
+            "itens": [
+              "re-hunter-350",
+              "re-classic-350"
+            ],
+            "mensagens": [
+              "Jobervaldo, a Hunter 350 de R$ 21.990 é mais leve e ágil na cidade",
+              "A Classic 350 de R$ 24.990 é mais confortável na estrada"
+            ]
+          },
+          {
+            "leitura": {
+              "intent": "duvida"
+            },
+            "acao": "responder_duvida",
+            "itens": [
+              "re-hunter-350",
+              "re-classic-350"
+            ],
+            "mensagens": [
+              "A Hunter é mais leve e baixa, bem ágil no trânsito. A Classic tem banco melhor e roda mais macio na estrada"
+            ]
+          }
+        ],
+        "expect": {
+          "action": "responder_duvida",
+          "rewritten": true,
+          "replyNot": "Jobervaldo",
+          "messages": 1
+        }
+      }
+    ]
+  }
+]

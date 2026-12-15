@@ -177,9 +177,6 @@ func validateModuleDependencyChange(current []AccountModuleView, input AdminSetM
 		touched[moduleID] = true
 		state[moduleID] = false
 	}
-	if state["customer_intelligence"] && !state["customer_data"] {
-		return ErrValidationFailed("customer_intelligence requer customer_data habilitado")
-	}
 	return nil
 }
 

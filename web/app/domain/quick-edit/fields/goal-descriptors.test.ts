@@ -57,6 +57,7 @@ function makeGoalRow(overrides: Partial<OperationGoalTarget> = {}): OperationGoa
     id: 'goal-1',
     tenantId: 'tenant-1',
     month: '2026-06',
+    week: 0,
     scope: 'store',
     storeId: 'store-1',
     storeCode: 'S1',

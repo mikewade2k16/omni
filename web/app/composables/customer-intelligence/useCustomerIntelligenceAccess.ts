@@ -14,18 +14,6 @@ const PERMISSIONS = {
   segmentsEvaluate: ['customer_data.segments.evaluate'],
   segmentsExport: ['customer_data.segments.export'],
   customerDataCapabilitiesManage: ['customer_data.capabilities.manage'],
-  profileView: ['customer_intelligence.profile.view'],
-  profileManage: ['customer_intelligence.profile.manage'],
-  sourcesView: ['customer_intelligence.sources.view'],
-  sourcesManage: ['customer_intelligence.sources.manage'],
-  promptsView: ['customer_intelligence.prompts.view'],
-  promptsManage: ['customer_intelligence.prompts.manage'],
-  promptsPublish: ['customer_intelligence.prompts.publish'],
-  runsView: ['customer_intelligence.runs.view'],
-  auditView: ['customer_intelligence.audit.view'],
-  portfolioView: ['customer_intelligence.portfolio.view'],
-  portfolioManage: ['customer_intelligence.portfolio.manage'],
-  agentsManage: ['customer_intelligence.agents.manage'],
 } as const
 
 export function useCustomerIntelligenceAccess() {
@@ -44,10 +32,6 @@ export function useCustomerIntelligenceAccess() {
   )
   const hasCustomerDataModule = computed(
     () => accountStore.platformView || accountStore.enabledModules.includes('customer_data'),
-  )
-  const hasCustomerIntelligenceModule = computed(
-    () =>
-      accountStore.platformView || accountStore.enabledModules.includes('customer_intelligence'),
   )
   const permissionSet = computed(() => new Set(auth.effectivePermissionKeys))
 
@@ -75,12 +59,6 @@ export function useCustomerIntelligenceAccess() {
   const canViewSubjects = computed(
     () => hasCustomerDataModule.value && hasAll(PERMISSIONS.subjectsView),
   )
-  const canViewIntelligenceProfile = computed(
-    () => hasCustomerIntelligenceModule.value && hasAll(PERMISSIONS.profileView),
-  )
-  const canManageIntelligenceProfile = computed(
-    () => hasCustomerIntelligenceModule.value && hasAll(PERMISSIONS.profileManage),
-  )
   const canViewOffline = computed(
     () => hasCustomerDataModule.value && hasAll(PERMISSIONS.offlineView),
   )
@@ -107,42 +85,6 @@ export function useCustomerIntelligenceAccess() {
   )
   const canManageCustomerDataCapabilities = computed(
     () => hasCustomerDataModule.value && hasAll(PERMISSIONS.customerDataCapabilitiesManage),
-  )
-  const canViewSources = computed(
-    () => hasCustomerIntelligenceModule.value && hasAll(PERMISSIONS.sourcesView),
-  )
-  const canManageSources = computed(
-    () => hasCustomerIntelligenceModule.value && hasAll(PERMISSIONS.sourcesManage),
-  )
-  const canViewPrompts = computed(
-    () => hasCustomerIntelligenceModule.value && hasAll(PERMISSIONS.promptsView),
-  )
-  const canManagePrompts = computed(
-    () => hasCustomerIntelligenceModule.value && hasAll(PERMISSIONS.promptsManage),
-  )
-  const canPublishPrompts = computed(
-    () => hasCustomerIntelligenceModule.value && hasAll(PERMISSIONS.promptsPublish),
-  )
-  const canViewRuns = computed(
-    () => hasCustomerIntelligenceModule.value && hasAll(PERMISSIONS.runsView),
-  )
-  const canViewAudit = computed(
-    () => hasCustomerIntelligenceModule.value && hasAll(PERMISSIONS.auditView),
-  )
-  const canViewPortfolio = computed(
-    () =>
-      hasCustomerIntelligenceModule.value &&
-      isAgencyAccount.value &&
-      hasAll(PERMISSIONS.portfolioView),
-  )
-  const canManagePortfolio = computed(
-    () =>
-      hasCustomerIntelligenceModule.value &&
-      isAgencyAccount.value &&
-      hasAll(PERMISSIONS.portfolioManage),
-  )
-  const canManageAgents = computed(
-    () => hasCustomerIntelligenceModule.value && hasAll(PERMISSIONS.agentsManage),
   )
 
   function selectClient(clientAccountId: string): void {
@@ -173,12 +115,11 @@ export function useCustomerIntelligenceAccess() {
   )
 
   watch(
-    [canViewSubjects, canViewIntelligenceProfile, contextReady],
+    [canViewSubjects, contextReady],
     () => {
       intelligenceStore.setReadAccess({
         subjects: contextReady.value && canViewSubjects.value,
         deterministicProfile: contextReady.value && canViewSubjects.value,
-        intelligenceProfile: contextReady.value && canViewIntelligenceProfile.value,
       })
     },
     { immediate: true },
@@ -189,14 +130,11 @@ export function useCustomerIntelligenceAccess() {
     contextReady,
     isAgencyAccount,
     hasCustomerDataModule,
-    hasCustomerIntelligenceModule,
     clientOptions,
     selectedClientAccountId,
     clientScopeReady,
     selectClient,
     canViewSubjects,
-    canViewIntelligenceProfile,
-    canManageIntelligenceProfile,
     canViewOffline,
     canManageOffline,
     canImportOffline,
@@ -206,15 +144,5 @@ export function useCustomerIntelligenceAccess() {
     canEvaluateSegments,
     canExportSegments,
     canManageCustomerDataCapabilities,
-    canViewSources,
-    canManageSources,
-    canViewPrompts,
-    canManagePrompts,
-    canPublishPrompts,
-    canViewRuns,
-    canViewAudit,
-    canViewPortfolio,
-    canManagePortfolio,
-    canManageAgents,
   }
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import type { CalendarDate } from '@internationalized/date'
 import { today, getLocalTimeZone, parseDate } from '@internationalized/date'
 import { ChevronRight } from 'lucide-vue-next'
@@ -29,9 +29,10 @@ watch(
 watch(popoverOpen, (v) => emit('update:open', v))
 
 // ─── Calendar state ───────────────────────────────────────────────────────────
-const calStart = ref<CalendarDate | undefined>(undefined)
-const calEnd = ref<CalendarDate | undefined>(undefined)
-const viewPlaceholder = ref<CalendarDate>(today(getLocalTimeZone()))
+const calStart = shallowRef<CalendarDate | undefined>(undefined)
+const calEnd = shallowRef<CalendarDate | undefined>(undefined)
+// shallowRef: ref() desembrulharia a classe CalendarDate (campo #private) e o tipo nao bate.
+const viewPlaceholder = shallowRef<CalendarDate>(today(getLocalTimeZone()))
 
 // ─── Settings state ───────────────────────────────────────────────────────────
 const showEndDate = ref(false)
@@ -67,7 +68,7 @@ function pickDateFormat(value: string) {
   dateFormat.value = value
   formatOpen.value = false
 }
-function pickTimeFormat(value: string) {
+function pickTimeFormat(value: '24h' | '12h') {
   timeFormat.value = value
   timeFormatOpen.value = false
 }
@@ -94,7 +95,7 @@ const FORMAT_OPTIONS = [
   { label: 'Relativo', value: 'rel' },
 ]
 
-const TIME_FORMAT_OPTIONS = [
+const TIME_FORMAT_OPTIONS: Array<{ label: string; value: '24h' | '12h' }> = [
   { label: '24 horas', value: '24h' },
   { label: '12 horas', value: '12h' },
 ]
@@ -642,7 +643,7 @@ function clear() {
         - labelEnd:   formatted end date (empty when no range)
         - label:      combined string (labelStart [ → labelEnd ])
     -->
-    <slot :label="triggerLabel" :label-start="labelStart" :label-end="labelEnd"></slot>
+    <slot :label="triggerLabel" :label-start="labelStart" :label-end="labelEnd" />
 
     <template #content>
       <div class="app-datepicker">

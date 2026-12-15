@@ -69,7 +69,7 @@ const {
   startPolling,
 } = chat
 
-async function loadMyFeedbacks(options = {}) {
+async function loadMyFeedbacks(options: { since?: string | null } = {}) {
   if (!isDocumentVisible()) {
     return
   }

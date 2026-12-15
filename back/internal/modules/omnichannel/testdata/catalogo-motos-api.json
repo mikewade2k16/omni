@@ -1,0 +1,23 @@
+{
+  "loja": "Moto Center (teste)",
+  "aviso": "Dados ficticios para teste. Precos e estoques nao sao reais.",
+  "motos": [
+    { "codigo": "re-hunter-350", "modelo": "Royal Enfield Hunter 350", "segmento": "Roadster urbana", "preco": { "a_vista": 21990 }, "estoque": 4, "resumo": "350 cc, leve e baixa, boa para cidade e primeira moto de estilo classico.", "link": "https://exemplo.test/motos/re-hunter-350" },
+    { "codigo": "re-classic-350", "modelo": "Royal Enfield Classic 350", "segmento": "Classica", "preco": { "a_vista": 24990 }, "estoque": 3, "resumo": "350 cc, visual retro, confortavel para cidade e viagem curta.", "link": "https://exemplo.test/motos/re-classic-350" },
+    { "codigo": "re-bullet-350", "modelo": "Royal Enfield Bullet 350", "segmento": "Classica", "preco": { "a_vista": 23990 }, "estoque": 2, "resumo": "350 cc, a classica mais tradicional da marca, banco inteirico.", "link": "https://exemplo.test/motos/re-bullet-350" },
+    { "codigo": "re-meteor-350", "modelo": "Royal Enfield Meteor 350", "segmento": "Custom cruiser", "preco": { "a_vista": 24490 }, "estoque": 2, "resumo": "350 cc, custom confortavel para estrada e viagem, posicao relaxada.", "link": "https://exemplo.test/motos/re-meteor-350" },
+    { "codigo": "re-scram-411", "modelo": "Royal Enfield Scram 411", "segmento": "Aventura scrambler", "preco": { "a_vista": 26990 }, "estoque": 2, "resumo": "411 cc, aventura leve para estrada de terra e cidade.", "link": "https://exemplo.test/motos/re-scram-411" },
+    { "codigo": "re-himalayan-450", "modelo": "Royal Enfield Himalayan 450", "segmento": "Aventura", "preco": { "a_vista": 33990 }, "estoque": 0, "resumo": "452 cc, aventura para viagem longa, terra e estrada.", "link": "https://exemplo.test/motos/re-himalayan-450" },
+    { "codigo": "re-interceptor-650", "modelo": "Royal Enfield Interceptor 650", "segmento": "Classica bicilindrica", "preco": { "a_vista": 34990 }, "estoque": 1, "resumo": "648 cc bicilindrica, classica para estrada e viagem.", "link": "https://exemplo.test/motos/re-interceptor-650" },
+    { "codigo": "re-continental-650", "modelo": "Royal Enfield Continental GT 650", "segmento": "Cafe racer", "preco": { "a_vista": 36490 }, "estoque": 1, "resumo": "648 cc bicilindrica, cafe racer esportiva de estilo classico.", "link": "https://exemplo.test/motos/re-continental-650" },
+    { "codigo": "re-super-meteor-650", "modelo": "Royal Enfield Super Meteor 650", "segmento": "Custom cruiser", "preco": { "a_vista": 42990 }, "estoque": 1, "resumo": "648 cc, custom grande para viagem longa em dupla.", "link": "https://exemplo.test/motos/re-super-meteor-650" },
+    { "codigo": "re-shotgun-650", "modelo": "Royal Enfield Shotgun 650", "segmento": "Custom bobber", "preco": { "a_vista": 40990 }, "estoque": 0, "resumo": "648 cc, bobber customizavel, estilo urbano.", "link": "https://exemplo.test/motos/re-shotgun-650" },
+    { "codigo": "hd-pop-110i", "modelo": "Honda Pop 110i", "segmento": "Urbana de entrada", "preco": { "a_vista": 10490 }, "estoque": 5, "resumo": "110 cc, a mais economica, para trabalho, entrega e dia a dia na cidade.", "link": "https://exemplo.test/motos/hd-pop-110i" },
+    { "codigo": "hd-biz-125", "modelo": "Honda Biz 125", "segmento": "Urbana de entrada", "preco": { "a_vista": 15290 }, "estoque": 4, "resumo": "125 cc, economica, com porta-objetos, para trabalho e dia a dia.", "link": "https://exemplo.test/motos/hd-biz-125" },
+    { "codigo": "hd-cg-160-start", "modelo": "Honda CG 160 Start", "segmento": "Street de entrada", "preco": { "a_vista": 16290 }, "estoque": 6, "resumo": "160 cc, economica e resistente, a preferida para trabalho e entrega.", "link": "https://exemplo.test/motos/hd-cg-160-start" },
+    { "codigo": "ym-factor-150", "modelo": "Yamaha Factor 150", "segmento": "Street de entrada", "preco": { "a_vista": 16590 }, "estoque": 3, "resumo": "150 cc, economica, boa para trabalho, entrega e cidade.", "link": "https://exemplo.test/motos/ym-factor-150" },
+    { "codigo": "ym-fazer-250", "modelo": "Yamaha Fazer FZ25", "segmento": "Street", "preco": { "a_vista": 23490 }, "estoque": 2, "resumo": "250 cc, street para cidade e estrada, mais desempenho.", "link": "https://exemplo.test/motos/ym-fazer-250" },
+    { "codigo": "hd-xre-190", "modelo": "Honda XRE 190", "segmento": "Trail", "preco": { "a_vista": 21890 }, "estoque": 0, "resumo": "190 cc, trail para terra e cidade.", "link": "https://exemplo.test/motos/hd-xre-190" },
+    { "codigo": "us-cg-160-fan-2021", "modelo": "Honda CG 160 Fan 2021 seminova", "segmento": "Seminova", "preco": { "a_vista": 11900 }, "estoque": 1, "resumo": "Seminova, 18 mil km, revisada, para trabalho e entrega.", "link": "https://exemplo.test/motos/us-cg-160-fan-2021" }
+  ]
+}

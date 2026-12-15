@@ -81,7 +81,7 @@ export function useOmniTheme() {
   const advancedThemesEnabled = computed(() => canAccessThemeStudio.value || isAuthenticated.value)
 
   const hasCustomTheme = computed(() => Object.keys(overrides.value.custom).length > 0)
-  let persistTimer: ReturnType<typeof window.setTimeout> | null = null
+  let persistTimer: number | null = null
 
   function normalizeThemeName(name: string) {
     const normalized = name.trim()

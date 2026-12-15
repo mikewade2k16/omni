@@ -23,6 +23,428 @@ credencial do cofre usada pelo Crow Assistant em `response_credential_id`, com
 nova versão publicada e versão anterior preservada para rollback. O agente
 permanece desabilitado até o teste operacional; nenhuma chave foi removida.
 
+## Cérebro do atendimento: a IA decide, o livro de regras manda (2026-12-14/15, local, sem deploy)
+
+**Redesenho de 2026-12-15 (decisão do usuário, vale sobre o que vem abaixo).** A primeira
+versão deixava o código decidir tudo e a IA só classificar a mensagem numa lista fechada e
+redigir. No teste do usuário isso virou um chatbot burro: "pizza" virou só "outro assunto" e foi
+encaminhado para um setor inexistente; "quero falar com o Carlos" virou "humano" e foi para a fila;
+um texto barrado por uma conferência que nem era regra virou handoff. Nenhuma conversa passou da
+primeira mensagem. Palavras do usuário: "o cérebro deve ser a IA, e o código as regras".
+
+Como ficou:
+
+- **A IA é o cérebro** (`playbook_brain.go`, `playbook_engine.go`). Numa chamada ela recebe o
+  objetivo (vender e fechar sozinha), as regras do livro em texto claro, o perfil da loja, os
+  movimentos possíveis com a instrução de cada um, a ficha e a conversa. Ela entende o que a pessoa
+  quis dizer, **consulta** o que precisa e **decide** o movimento, o estado e a resposta.
+- **Ferramentas** (até 2 rodadas por turno, laço por JSON `{"consultas":[...]}`):
+  `buscar_catalogo` (produto, preço, disponibilidade; é como ela descobre que a loja não vende
+  pizza), `destaques` (ordem de venda da loja: `productPriority` = destaque, estoque, menor/maior
+  preço; destaque é o atributo `destaque: sim` do item) e `consultar_equipe` (primeiros nomes de
+  quem tem acesso ativo ao número; nada de e-mail ou contato).
+- **O código confere a decisão** (`playbook_guard.go`). Regras duras: preço só de produto
+  consultado no turno (aceita parcela de 2 a 60 vezes e o preço com desconto permitido; lê
+  "24.990" como milhar), desconto até o limite, fechamento só se o livro deixa e até o valor
+  máximo, item citado precisa ter vindo de uma consulta, setor só da lista `sectors` do livro (vazio
+  = nenhum), pessoa citada precisa estar na equipe e a equipe precisa ter sido consultada.
+  **Passar para uma pessoa** só com o critério do livro (`handoff`): a ficha tem `requireFacts`
+  (padrão nome e motivo) e o telefone quando o contato chegou sem número, ou é reclamação, ou as
+  tentativas acabaram, ou o pedido passa do que a IA pode fechar. Pedir uma pessoa não basta: com
+  30 mil contatos a automação perderia o sentido.
+- **Violação volta para a IA** com o motivo, e ela decide de novo (até 2 vezes). Não existe "texto
+  barrado vira humano". Se ela insistir num valor fora do catálogo, só a frase com o valor sai. Se
+  insistir em outra violação, o turno vira rascunho: o dispatch **não envia nada e não chama
+  ninguém**, e a próxima mensagem tenta de novo.
+- **Contato sem número** (Instagram, site, simulador): `HasPhone=false`, a regra de descoberta
+  inclui o telefone e o handoff exige o telefone. O fato `phone` vai para a ficha e para o campo
+  `telefone` do card.
+- Continuam no código: ficha (`mergeFacts`), nota, temperatura, tentativas, estado do card e o
+  funil. O estado vem da IA quando é válido; passar para uma pessoa fixa `com_vendedor`, parar fixa
+  `nao_contatar`, encaminhar fixa `nao_comercial`.
+- Saíram: a decisão por regras fixas (`playbook_decide.go`), a leitura separada com schema fechado,
+  a escrita separada e a conferência que barrava texto. Saiu também o **laboratório local**
+  (`cmd/playbook-lab`, build tag `lab`): ele testava a decisão do código, que não existe mais, e o
+  usuário já tinha dito que o formulário não fazia sentido. O lugar de testar é o Simulador.
+- Livros já salvos continuam válidos: `handoff`, `productPriority` e `sectors` entram com o padrão.
+
+**Testes do redesenho:** `playbook_test.go` (prompt com regras, loja e identidade; guarda de
+preço com parcela e valor inventado; critérios de handoff, setor e pessoa; violação volta para a
+IA; rascunho quando ela insiste; texto pronto do nível 0; destaques na ordem da loja) e
+`playbook_scenarios_test.go` com `testdata/conversas-motos.json`: a IA é **roteirizada** (inclusive
+as decisões erradas) e o teste prova o que o código faz com elas, pelo conector HTTP de verdade.
+Casos: os três do usuário (`tanto-faz`, `carlos`, `pizza`), compra fechada pela IA, preço inventado
+insistente e contato sem telefone. A qualidade da conversa real se testa no Simulador.
+
+**Primeira rodada com a IA de verdade (local, mesmo caminho do Simulador):** "Boa noite" → ela
+pergunta se é moto nova ou seminova; "uma moto boa, tanto faz" → pergunta o uso; "gostaria de
+falar com carlos" → pergunta o assunto e o nome, sem passar adiante; pizza → "aqui é a Moto
+Center, a gente não trabalha com pizza, só com motos" e volta para a venda. Ajuste feito em
+seguida: com "tanto faz" ou pedido de indicação ela apresenta os destaques em vez de perguntar de
+novo, e consulta a equipe antes de responder sobre uma pessoa citada.
+
+**Jeito de falar: mensagens curtas, temperamento e rapport (2026-12-15, pedido do usuário).** Na
+rodada real a IA respondia como um chatbot: um textão com lista numerada, sem se apresentar e sem
+descobrir nem o nome da pessoa; numa piada do cliente devolveu um texto enorme, sem rapport. O
+usuário pediu o jeito do agente Tony como referência (curto, natural, sem emoji, aspas ou
+parênteses). O prompt do Tony **não foi alterado nem copiado**; o estilo foi escrito do zero.
+
+- **Prompt** (`playbook_store.go`, `playbook_brain.go`): identidade geral de vendedor
+  (`playbookSellerIdentity`, só quando a versão não tem identidade própria), seção "Seu
+  temperamento", "Como escrever no WhatsApp" (`playbookWritingStyle`: 1 a 3 mensagens curtas, uma
+  ideia por mensagem, no máximo 2 opções, espelhar o jeito da pessoa e responder piada com piada
+  curta antes de seguir, apresentar-se pelo nome na primeira resposta e perguntar o nome) e "Como
+  descobrir dados sem interrogatório" (`playbookElicitation`: uma pergunta por vez ligada ao que a
+  pessoa disse, dar antes de pedir, suposição leve, de onde conheceu a loja num momento leve,
+  telefone com um motivo claro, nunca dois dados na mesma mensagem). Texto próprio, sem trecho de
+  livro.
+- **Nome do atendente**: `catalog_sources.store.attendant` (perfil da loja, até 40 caracteres,
+  campo "Nome do atendente" na aba Catálogos). Vazio = "o atendimento da {loja}".
+- **Temperamento** (`playbook.personality`, `playbook_style.go`): `serio`, `simpatico` (padrão),
+  `engracado`, `descolado`, `formal`. Livro antigo sem o campo vale `simpatico`. Seletor no editor
+  do livro.
+- **Contrato**: a decisão devolve `"mensagens":[...]`; `"resposta"` (texto único) ainda é aceito.
+- **Guarda de estilo** (`styleProblems`): no máximo 3 mensagens, 240 caracteres cada, soma até
+  `maxReplyChars`, sem emoji, aspas, parênteses, lista ou negrito. Volta para a IA com o motivo,
+  como as outras regras. Se ela insistir, o código **limpa o estilo** (`sanitizeStyle`: tira os
+  símbolos, quebra mensagem longa nas frases, corta em 3) em vez de virar rascunho.
+- **Envio**: `TriageOutput.ReplyParts` leva as partes; o job chama `SendService.SendAIMessages`,
+  uma mensagem por parte, na ordem (o outbox entrega por conversa, em sequência). Chave de
+  idempotência: a primeira é a mesma de sempre (`ai-reply:<run>`), as outras `:2` e `:3`; repetir
+  o job não duplica nenhuma parte. `ReplyDraft` continua sendo o texto inteiro (aviso de handoff,
+  moderação do Instagram, modo assistido). O cérebro clássico não manda `ReplyParts` e segue com
+  uma mensagem só.
+- Testes: `TestStyleGuardAndCleanup`, `TestPlaybookPersonalityValidation`, prompt com nome do
+  atendente e temperamento, e o cenário `piada` em `conversas-motos.json` (textão com emoji e
+  lista → a guarda devolve → duas mensagens curtas). Na base local a loja de teste usa "Bia".
+
+**Segunda rodada de ajustes (2026-12-15, pedido do usuário, local, sem deploy).**
+
+- **Card com nome:** quando a IA aprende o nome (`likelyPersonalName`), `FillContactNameIfEmpty`
+  grava em `conversations.contact_name` e `contacts.name` só se estiverem vazios (nunca
+  sobrescreve o nome do canal). A mensagem da IA que sai em seguida leva a conversa atualizada.
+- **Funil em tempo real:** sem socket novo. O socket do inbox (sempre montado na página) chama
+  `bumpOmnichannelPulse` a cada evento; o quadro do funil observa o pulso e relê o quadro em
+  silêncio depois de 1,2 s (junta rajadas). O poll de 30 s ficou como rede de segurança.
+- **Conversa menos robótica** (`playbookWritingStyle`, `conversationProblems` em
+  `playbook_style.go`): a maioria das respostas é uma mensagem só; responde e para, sem engatar
+  pergunta sempre; nome da pessoa raramente e nunca em respostas seguidas; produto e preço já
+  ditos não se repetem. A guarda devolve à IA nome em respostas seguidas e preço repetido sem a
+  pessoa perguntar. São regras **macias**: se a IA insistir, a resposta sai mesmo assim
+  (`SkipSoft` na conferência final).
+- **Quando falar de preço** (`playbook.priceApproach`): `gerar_valor` (padrão: entender a
+  necessidade e mostrar por que serve antes do valor; perguntou, responde na hora), `direto`,
+  `quando_perguntar`. A guarda confere com a ficha (`AskedPrice`, `Need`).
+- **Textos editáveis** (`playbook.style.writing`/`elicitation`): vazio = texto padrão do sistema
+  (`GET /v1/omnichannel/playbook/style-defaults` mostra o padrão no painel).
+- **Responder e esperar** (`playbook.silence {enabled, seconds 20..86400, maxNudges 1..3}`,
+  desligado por padrão): depois de enviar, o job agenda `omnichannel.ai_nudge`
+  (`ai_nudge_job.go`, fila própria `ai-nudge:<conversa>`, chave por geração e passo). Sem
+  resposta, a IA é chamada com o aviso de RETOMADA e decide mandar uma mensagem curta ou
+  `aguardar` (movimento novo, só vale na retomada). Travas: mesma geração, última mensagem da IA,
+  rollout com envio automático; nunca passa para humano nem encerra. **Não ligar em número
+  pessoal** (o número do usuário não recebe envio automático).
+- **Mídia recebida:** a IA já lia áudio/foto/arquivo pela análise de mídia da versão
+  (`media_config`, histórico com "[Áudio transcrito]" etc.), mas respondia antes da leitura
+  terminar. Agora o dispatch espera até 60 s (`ai_media_wait.go`: reagenda o mesmo dispatch a cada
+  4 s enquanto a mídia do lote está baixando ou sendo analisada). Mídia sem leitura entra no
+  histórico como "[Imagem recebida, sem leitura disponível]".
+- **Simulador com arquivos:** `POST /v1/omnichannel/simulator/channels/{id}/media` (multipart:
+  `contact`, `caption`, `file`, até 16 MB). O arquivo vai para a pasta de espera do mock
+  (`channel/mock/simulator_media.go`, `sim-media://<token>`) e segue o caminho real: job de
+  mídia, disco, análise, IA. As mensagens do simulador trazem tipo e arquivo.
+- **Fotos e fichas dos produtos** (migration 0350, `messaging.catalog_media`, bytea por
+  enquanto, até 10 MB por arquivo, FK composta com o catálogo): a consulta mostra à IA quais
+  itens têm foto ou ficha; ela pede em `"anexos":[{"item","tipo":"foto|ficha"}]`; a guarda
+  confere que o item foi consultado e o arquivo existe; foto já mandada não se repete
+  (`PlaybookLead.SentMedia`). O envio (`SendService.SendAIAttachments`) copia do banco para o
+  disco da conversa e cria a mensagem da IA com anexo (`CreateAIOutboundMedia`, mesma trava de
+  geração, chave `ai-reply:<run>:a<n>`), depois do texto. Anexo errado nunca segura a resposta.
+  Gerador das fotos (Wikimedia Commons, licença e autor na legenda) e fichas de teste:
+  `docs/omnichannel/catalogos-teste/midia/gerar_midia.py` (nada binário no Git).
+- Testes: `playbook_style_test.go` (nome e preço repetidos, preço por abordagem, aguardar só na
+  retomada, anexos) e o cenário `sem-repetir` em `conversas-motos.json`.
+- Dados locais: a versão do "Atendente vendedor" (só no número `simulador`, mock) ganhou
+  `media_config` (whisper-1, gpt-4o), `silence` 60 s e as instruções novas de apresentar e
+  objeção. As 17 motos de teste têm foto ilustrativa e ficha PDF.
+
+**Terceira rodada (2026-12-15, conversa de teste "Sr Pinto").** O cliente disse que viu uma
+custom no Instagram e só recebeu a foto depois de insistir; a IA chamava "Sr Pinto" em quase
+toda resposta (a regra antiga só olhava o primeiro nome, "Matheus") e mandava textão em 2 ou 3
+mensagens. Agora o livro tem regras de conversa garantidas pelo código
+(`playbook_conversation.go`):
+
+- `length {maxMessages 1..3, maxChars 60..240}` (padrão 2 de 160): o prompt pede, a guarda
+  devolve o que passar e o fim do turno corta em frases inteiras (`enforceLength`); sobra que
+  cabe junta na última mensagem, senão não vai. Na retomada vale uma mensagem só.
+- `nameUse` (`raramente` padrão, `nunca`, `livre`): todas as partes do nome contam (Matheus
+  e Pinto), com ou sem Sr/Sra/Seu/Dona. Raramente = só se as últimas 4 mensagens da loja não
+  usaram, e uma vez na resposta. O código tira o vocativo ("Sr Pinto, ...", "..., Matheus.").
+- `photoMode` (`automatica` padrão, `quando_pedir`): produto citado em `itens` leva a foto
+  junto se a pessoa ainda não viu (`autoPhotoCalls`, até 2 anexos).
+- O texto padrão de escrita pede concisão e proíbe repetir pedido já feito (ex.: print).
+- Simulador: a ingestão troca `media_url` pelo caminho interno, então o download do mock acha
+  o arquivo pelo id externo `sim-<token>` (antes a foto ficava em "provider indisponível" e a
+  IA respondia sem ter lido a imagem). Áudio gravado no simulador vai como ogg/webm (opus).
+- **Foco e pergunta repetida:** a IA ficou presa querendo saber como era uma peça da moto que o
+  cliente viu. O prompt agora diz o objetivo (a pessoa escolher um produto da loja), que o que ela
+  viu fora só serve para escolher o que mostrar e que pergunta sem resposta não se insiste. A
+  guarda devolve para a IA uma pergunta parecida com uma das últimas 4 mensagens da loja
+  (`repeatedQuestionProblem`, regra leve). "Gerar valor" agora diz o preço quando a pessoa já viu
+  as opções e mostrou interesse.
+- **Anexos por resposta:** `maxAttachments` no livro (1 a 10, vazio = 2); 10 é o teto de
+  segurança para não inundar a conversa. Vale para o pedido da IA e para a foto automática.
+- **Esperar depois de foto sem texto:** `mediaWaitSeconds` no livro (0 a 120, padrão 20 em livro
+  novo, 0 = desligado). Se a última mensagem da pessoa é foto, vídeo ou arquivo sem legenda, o
+  dispatch adia até completar esse tempo desde a chegada (`MediaFollowUpWait` em
+  `ai_media_wait.go`); áudio ou texto novo troca a geração e o lote sai junto. O agrupamento
+  geral continua em `debounce_ms` (painel: Versões → Avançado, 0,5 a 15 s).
+- Testes: `playbook_conversation_test.go`.
+
+**Coexistência (não quebrar o inbox).** O motor novo só roda quando a versão do agente tiver
+`playbook.enabled=true`. `'{}'` (padrão de toda versão existente) mantém o cérebro clássico
+(`service_triage.go`) sem nenhuma mudança. Desde o caminho A o dispatch real usa o livro quando ele
+está ligado (`runPlaybookTriage`); o inbox não mudou.
+
+**Passos do fluxograma e onde estão:**
+
+| Passo                                                                                           | Quem   | Arquivo                                              |
+| ----------------------------------------------------------------------------------------------- | ------ | ---------------------------------------------------- |
+| 4 entender (leitura estruturada, enums fechados)                                                | IA     | `playbook_reading.go`                                |
+| 5 ficha do lead (fatos, vazio nunca apaga)                                                      | código | `playbook_lead.go`                                   |
+| catálogo como ferramenta direta (não RAG)                                                       | código | `playbook_catalog.go`, `playbook_catalog_sources.go` |
+| 7 nota 0..100 e temperatura (curioso/frio/morno/quente)                                         | código | `playbook_lead.go` (`scoreLead`, `temperatureFor`)   |
+| 6 decidir (regras em ordem de prioridade, função pura)                                          | código | `playbook_decide.go`                                 |
+| 8 escrever (nível 0 texto pronto, 1 modelo da versão, 2 modelo avançado)                        | IA     | `playbook_writer.go`                                 |
+| 9 conferir (preço só do catálogo, desconto ≤ autorizado, tamanho; 1 reescrita, depois rascunho) | código | `playbook_writer.go`                                 |
+| orquestração + rastro                                                                           | código | `playbook_engine.go`                                 |
+
+**Livro de regras** (`playbook_config.go`, padrões em `playbook_defaults.go`, coluna
+`ai_agent_versions.playbook`, migration 0347): prioridades, campos de qualificação, tentativas,
+confiança mínima, opções por vez, tamanho, prazo do vendedor, modelo avançado, tabela de pontos e
+faixas, desconto, fechamento, ação → (nível, instrução, texto pronto), comportamentos, retornos.
+Versionado como o prompt (publicar/rollback). Campo desconhecido é recusado (o motor não ignora
+config em silêncio). **Mudar o fluxo = mudar o JSON; código novo só para um tipo novo de regra,
+ação ou sinal** (`playbookRules`, constantes `act*`, `playbookSignals`).
+
+**Decisões:**
+
+- Nota recalculada do zero a cada turno (não acumula): mudar a tabela vale no próximo turno, sem
+  migração. `budget_fit` compara o orçamento com o item mais barato disponível encontrado.
+- Lead novo sem sinais é **frio**; **curioso** só quando disse que está só olhando e ficou abaixo da
+  faixa fria.
+- "Responde primeiro, pergunta depois": a decisão leva `ask` (próximo campo faltante); a regra
+  `qualificar` só dispara em saudação/outro, para não atropelar uma pergunta do cliente.
+- Tentativas sobem com "não gostei" e objeção (`isRejection`). A regra `tentativas` só dispara numa
+  recusa depois do limite, e a `objecao` cede a vez a ela no limite: o lead não fica preso em
+  "tratar objeção" para sempre, e uma pergunta nova depois de oferecer vendedor é atendida normalmente.
+- Curioso (só olhando) não passa pela regra `qualificar`: é atendido sem interrogatório.
+- Perguntar não faz o lead voltar de etapa (`qualifyState`): em apresentação continua em apresentação.
+- "Parecido" é do mesmo tipo, não só da mesma marca: quando o item pedido está em falta, o motor
+  busca também pela categoria dele (`withSameKind`) e ordena as alternativas por proximidade de
+  categoria e descrição (`similarTo`). "Mostrar outro" nunca oferece item sem estoque.
+- Desconto: oferece o menor entre o pedido e o máximo; desligado → recusa e mostra opção mais barata.
+- Fechar pela IA desligado por padrão: "quero comprar" vira passagem para vendedor.
+- Catálogo `http`: URL com `{query}`/`{limit}`, cabeçalho de autenticação com segredo cifrado
+  (`secretbox`, só escrita, painel vê os 4 últimos), `itemsPath` e mapa de campos com ponto
+  (`preco.valor`), preço em formato brasileiro aceito, 2 MB, 8 s, `validatePublicURL` + cliente
+  SSRF-safe, sem redirect. Endereço interno é bloqueado: para testar local use fonte `static`.
+- `json_object` não envia o schema ao provedor; por isso o prompt da leitura descreve o JSON e o Go
+  valida (`llm.Validate`). Intenção fora da lista é erro (1 nova tentativa, depois falha do turno).
+- `ai_runs` do simulador guarda só estrutura (intenção, regra, ação, nível, nota), sem texto nem
+  dados do cliente. Custo calculado com o modelo da versão (aproximação quando o nível 2 usa outro).
+
+**Atendente-vendedor geral + perfil da loja (2026-12-15, pedido do usuário).** No primeiro teste
+real do simulador, o cérebro decidiu certo, mas o texto saiu com o prompt do Tony, que é da Crow
+Visuals ("vídeo, foto ou branding?" para quem queria moto). Decisões:
+
+- **O prompt do Tony não é alterado.** Agente novo "Atendente vendedor" (slug
+  `atendente-vendedor`, local, criado por SQL): desligado, sem número, versão 1 com a mesma chave e o
+  mesmo modelo do Tony, **sem prompt próprio** (`layers='{}'`) e com o livro ligado na loja de motos.
+- O comportamento de atendente-vendedor fica **no cérebro**: `playbookSellerIdentity`
+  (`playbook_store.go`) vale quando a versão não tem identidade própria. Se a versão tiver uma
+  (como o Tony), ela é respeitada e nunca trocada.
+- O que muda de loja para loja fica no **perfil da loja**, junto do catálogo
+  (`catalog_sources.store`, migration 0348): nome, o que vende, tom, entrega, pagamento, garantia,
+  horário, diferenciais e outras informações. Escolher o catálogo é escolher a loja. A escrita
+  recebe "Sobre a loja" (`storeBlock`); a leitura recebe "Loja: nome (segmento)".
+- **O objetivo é o atendimento fechar a venda sozinho.** O livro padrão vem com
+  `closing.aiCanClose=true`. "Quero comprar" e "gostei" levam a `confirmar_pedido` (pergunta a
+  forma de pagamento entre as da loja, sem inventar link). O humano entra só quando o cliente pede,
+  quando as tentativas acabam ou quando o pedido passa do limite. As instruções de apresentar e de
+  tratar objeção agora conduzem ao fechamento. Quem desliga o fechamento no livro volta ao "passar
+  para vendedor" (roteiro `fechar-desligado`).
+- **Tipo de cliente** (`buyerType` na leitura: decidido, pesquisador_preco, inseguro, com_pressa,
+  curioso). Fica na ficha, vale o mais recente, e muda **como** a IA vende (`buyerTypeStrategy`),
+  nunca a decisão. Valor inventado vira vazio, sem derrubar o turno.
+- Livros já salvos com `aiCanClose=false` continuam como estão: o padrão novo só vale para livro
+  novo.
+
+**Rotas** (permissão `omnichannel.agents.manage`, conta do Principal, 404 fora do escopo):
+`GET /v1/omnichannel/playbook/default`, `POST /v1/omnichannel/agents/{id}/playbook-simulate`
+(aceita `playbook` rascunho e a ficha `lead` do turno anterior; roda mesmo com o livro desligado),
+`GET|POST /v1/omnichannel/catalog-sources`, `PATCH|DELETE /v1/omnichannel/catalog-sources/{sourceId}`,
+`POST /v1/omnichannel/catalog-sources/{sourceId}/search`. Erros de validação dessas rotas mostram a
+mensagem do servidor (`writePlaybookResult`) para o painel dizer o que corrigir.
+
+**Testes da primeira versão:** substituídos pelos testes do redesenho (ver no topo desta seção).
+A API fake das motos continua para inspeção: `node docs/omnichannel/catalogos-teste/api-motos/server.mjs`.
+
+**Laboratório local:** removido no redesenho de 2026-12-15 (ver acima).
+
+**No atendimento real + canal Simulador (2026-12-15, caminho A aprovado pelo usuário).**
+O usuário quer testar o omnichannel inteiro (atendimento, ficha, funil, Inbox) sem WhatsApp: só o
+transporte é de mentira.
+
+- **Dispatch real** (`playbook_dispatch.go`): em `runTriage`, se a versão ativa tem o livro
+  **ligado** e o turno é do inbound (`MergeToConv`), o turno roda pelo motor
+  (`runPlaybookTriage`). Livro desligado = caminho clássico intocado (o Tony segue igual). O resto
+  é o mesmo: `ai_runs` (entrada mascarada `mode=playbook`), `extracted_fields` da conversa,
+  `applyFunnelAfterRun`, rollout, handoff e envio pela outbox. Tradução para o dispatch
+  (`playbookTriageOutput`): `passar_vendedor`/`encaminhar_setor` viram handoff com o texto escrito
+  como aviso ao cliente (`HumanRequested` quando a intenção é `humano`); texto em rascunho (falhou
+  duas vezes na conferência) vira handoff **sem enviar** o texto; texto pronto sai com
+  `Confidence=1` (a decisão é do código; o portão de confiança do prompt clássico não se aplica,
+  a confiança da leitura já é tratada pelo livro). Catálogo indisponível não derruba o turno: o
+  motor segue sem catálogo e a conferência barra preço inventado.
+- **Ficha do lead no card** (migration 0349, `lead_cards.playbook_lead`, `playbook_lead_store.go`):
+  lida do card mais recente do contato neste agente, gravada só no card aberto. Sem funil ligado
+  não há card, então a ficha recomeça a cada turno (os fatos voltam do histórico): **o livro no
+  atendimento real pede funil ligado na versão**.
+- **Card anda com a ficha:** a etapa proposta é o estado da ficha quando o funil tem etapa com a
+  mesma chave; os campos são a ficha em texto (nome, cidade, necessidade, origem, orçamento,
+  prazo, produto_interesse, tipo_cliente, temperatura, nota), só os que o funil declara. O funil
+  padrão do vendedor está em `playbook_funnel_test.go` (`playbookSellerFunnel`, validado por
+  `normalizeFunnelConfig`; `PLAYBOOK_FUNNEL_OUT=arquivo` grava o JSON). "Venda fechada" é marcada
+  por uma pessoa: a IA leva até "Aguardando pagamento".
+- **Canal Simulador** (`simulator.go`, `http_simulator.go`, permissão `omnichannel.agents.manage`,
+  só números `provider='mock'` ativos da conta; outro id = 404):
+  `GET /v1/omnichannel/simulator/channels`, `GET .../channels/{id}/chats`,
+  `GET .../channels/{id}/chats/{conversationId}/messages`, `POST .../channels/{id}/messages`
+  (`{contact?, text}`; sem contato = cliente novo) e `POST .../channels/{id}/clear`. A mensagem entra
+  por `InboundService.Ingest(conta, "mock", ...)`, o mesmo caminho de um webhook. Cliente novo não
+  tem nome **nem telefone** (decisão do usuário: o contato é um lead, como um de Instagram ou site):
+  a identidade é `sim-` + 12 dígitos (campo `contactId` do payload do mock) e o atendente descobre o
+  nome e pede o número.
+- **Limpar testes** apaga as conversas do número de teste (mensagens, cards, dispatches etc. em
+  cascata) e os contatos que só existem nele. Antes, anula as referências das FKs compostas
+  `(account_id, conversa)` com `SET NULL` (`contact_intelligence`, `contact_notes`,
+  `contact_touchpoints`): o `SET NULL` do Postgres tentaria anular `account_id` (not null) e o
+  delete falhava. Também apaga `customer_data_outbox` e `intelligence_decision_acceptances`
+  (RESTRICT). `ai_runs` ficam (uso e custo da conta).
+- **Montagem local** (SQL no banco local, sem seed versionado): conta cliente "Moto Center
+  (teste)" na mesma organização (módulos core e omnichannel), número `simulador` (provider mock,
+  "Simulador (teste)") na conta Crow Visuals com vínculo de canal para o cliente, perfil de
+  automação cliente → número → "Atendente vendedor" e o funil do vendedor na versão 1.
+  `automation_profiles` é único por conta+cliente **e** por conta+número: por isso o simulador
+  precisou de um cliente próprio, sem mexer no perfil do Tony/mk-teste.
+- **Verificado ponta a ponta (local):** "oi, vcs tem a classic 350?" entrou pelo mock, a IA
+  respondeu pelo livro com o preço do catálogo, o card abriu em "Em apresentação"; "sou o rafael.
+  gostei, quero comprar" levou a `confirmar_pedido`, card em "Aguardando pagamento" com nome Rafael
+  e nota 40. Testes de integração do inbound com IA, do funil e do "devolver para IA" passaram num
+  banco descartável. O `customer_data_outbox` do teste ficou `dead` (ponte de dados do cliente
+  indisponível no local): nada chegou ao CRM.
+
+**Teste manual do usuário no Simulador (2026-12-15): cérebro e escrita reprovados.** Nenhuma
+conversa passou da primeira mensagem, porque as três terminaram com a conversa na fila humana
+(`queued`), onde a IA para de responder. Diagnóstico pelos `ai_runs`. A decisão foi do código nos
+três casos; as regras é que estavam pobres:
+
+1. "eu quero uma moto boa, nova ou seminova tanto faz" → leitura `produto` → `sugerir_opcoes` com
+   as 3 primeiras motos da busca (ordem arbitrária). O texto falhou duas vezes na conferência
+   (limite de 600 caracteres ou preço que não bate, como parcela) e **rascunho virou handoff**
+   (`playbookTriageOutput`). Nada foi descoberto antes (nome, origem, uso, orçamento).
+2. "gostaria de falar com carlos" → `humano` → `passar_vendedor` direto. Ninguém conferiu se
+   existe um Carlos, nem perguntou quem é a pessoa e o motivo. A escrita prometeu "10 minutos"
+   (não está em lugar nenhum).
+3. "pedir a pizza e a coca" numa loja de motos → `outro_assunto` → `encaminhar_setor` para um
+   setor que não existe.
+
+Regras pedidas pelo usuário (anotadas para a próxima rodada):
+
+- Texto reprovado na conferência **nunca** vira humano: cai numa resposta segura do próprio
+  código (sem preço) e o atendimento continua.
+- Pedido genérico ("uma moto boa") primeiro descobre (uso, orçamento, nome, de onde veio), sem
+  interrogatório. Quando o cliente diz "tanto faz", a sugestão segue uma ordem definida pela
+  loja: produto carro-chefe/destaque do momento, produto com muito estoque, etc. (prioridade no
+  catálogo + regra no livro, nunca escolha da IA).
+- Pedir uma pessoa pelo nome: conferir se ela existe na equipe; se existir, pegar nome e motivo
+  antes de passar para ela; se não existir, dizer isso e perguntar como ajudar. Nunca prometer
+  prazo nem nome que não estejam cadastrados.
+- Outro assunto: só encaminhar para um setor que exista; se a loja não faz aquilo, dizer o que a
+  loja faz e voltar para a venda.
+- O contato é um lead, não um telefone: o simulador não deve inventar número. Se o contato não
+  veio do WhatsApp ou não tem número (Instagram, landing page...), o fluxo pede o número da
+  pessoa. A identificação por canal será resolvida depois; o pedido do número entra no fluxo já.
+
+**Ordem combinada / pendências:**
+
+1. Feito: motor, livro, catálogo, simulador e rotas (back).
+2. Feito: painel (seção do livro na versão, aba Catálogos, simulador com rastro; ver
+   `web/app/components/omnichannel/AGENT.md`). Catálogos fake (roupas, carros, serviços) e roteiros
+   de clientes fake em `docs/omnichannel/catalogos-teste/`. No banco LOCAL foram criados por SQL o
+   agente "Teste livro de regras" (desligado, sem versão, sem número) e os 3 catálogos `static`
+   (conta Crow Visuals), depois a "Loja de motos (teste)" (17 motos, `static`, exportada da API fake).
+   Falta só o usuário escolher chave/modelo e criar o livro no painel.
+3. Feito (2026-12-15): canal Simulador com o atendimento real (Inbox, funil, card, handoff) e
+   "Limpar testes". As conversas de teste se distinguem pelo número "Simulador (teste)" e pelo
+   cliente "Moto Center (teste)".
+4. Feito (2026-12-15): livro ligado no dispatch real, ficha no card (`lead_cards.playbook_lead`).
+5. Passo 6 de envio: retornos agendados (sem disparo automático no número pessoal) e link de pagamento.
+6. Por último: fluxograma editável no painel, gerado a partir do livro.
+
+**Dificuldades e erros registrados:**
+
+- `containsString` e o padrão de UUID já existiam no pacote (`service_actions.go`,
+  `omnichannelUUIDPattern` em `service.go`): a primeira versão duplicava os dois e não compilaria.
+- O erro genérico `ErrValidation` do módulo esconde o motivo ("confira os campos"); as rotas do
+  livro usam `writePlaybookResult`. Salvar a versão com livro inválido ainda devolve a mensagem
+  genérica: o painel valida antes.
+- As conversas simuladas da loja de motos (2026-12-14) acharam 4 erros de decisão, já corrigidos e
+  cobertos por teste: (1) "parecido" da Himalayan (aventura, sem estoque) trazia Hunter/Classic/Bullet
+  só por serem da marca, e "mostrar outro" chegou a oferecer a própria Himalayan sem estoque;
+  (2) quem disse "só olhando" recebia pergunta de qualificação; (3) objeção repetida nunca chegava
+  ao limite (a regra `objecao` vem antes de `tentativas`) e, depois do limite, toda mensagem virava
+  "oferecer vendedor"; (4) a pergunta de qualificação fazia o lead voltar de "em apresentação" para
+  "em qualificação". Lição: teste de regra isolada não pega interação entre regras; manter as
+  conversas de ponta a ponta como regressão.
+- Ponto em aberto para o usuário decidir (não alterado): com a tabela padrão, quem tem prazo de
+  7 dias e diz "quero comprar" fica com 65 (morno, quente é 70). A passagem para vendedor acontece
+  do mesmo jeito; só a temperatura do card fica morna.
+- Painel antigo que publica versão sem o campo `playbook` grava `{}` (mesmo comportamento das
+  Situações): o painel novo sempre envia o livro.
+
+## Cérebro 100% Go e mapa do cérebro (2026-12-12, local, sem deploy)
+
+- **Um cérebro só, em Go.** O executor n8n (`OMNI_AI_EXECUTOR`, `brain_executor`, `brain_gateway`,
+  `media_analysis_gateway`, `ai_tool_gateway`) foi removido. O dispatch chama o provider direto,
+  com o loop de ferramentas em `ai_brain_loop.go` + `ai_tool_executor.go` (até 4 chamadas por turno).
+  RAG é a ferramenta `knowledge.search`: só roda com a ferramenta habilitada **e** pelo menos uma
+  base vinculada ao agente. Análise de mídia é nativa (`media_analysis.go`).
+- **Customer Intelligence removida** (módulo `customerintelligence`, bridge, `intelligence_outbox`
+  job, claims e os campos `customerIntelligenceMode/FailurePolicy` da policy de binding). Vai voltar
+  como "RAG do cliente", em outro desenho. As tabelas e colunas antigas (`messaging.intelligence_outbox`,
+  colunas da policy, schema `intelligence.*`) continuam no banco: o reset por conexão ainda limpa
+  `intelligence_outbox`. Apagar numa migration própria quando o RAG do cliente for desenhado.
+- **Situações do prompt** (`prompt_situations.go`, coluna `prompt_situations` da versão): blocos
+  "quando acontecer X, faça Y" por etapa do funil/palavra-chave, injetados na seção 10 do prompt.
+  O editor do front espelha a validação Go (`app/domain/omnichannel/prompt-situations.ts`).
+- **Mapa do cérebro.** `brain_map.go` + `brain_map_nodes.go` descrevem o fluxo real (raias,
+  nós, decisões e saídas), com a função Go de cada passo. `GET /v1/omnichannel/brain?agentId=`
+  (`brain_status.go`, permissão `omnichannel.agents.manage`, `settings.manage` ou `audit.view`)
+  devolve o mapa + o status vivo da conta (rollout, provider, limite, versão, funil, situações,
+  ferramentas, RAG, mídia), usando as mesmas regras do fluxo (`ActiveAgentForInstance`).
+  **Regra:** mudou o fluxo do dispatch, atualize `brain_map_nodes.go` (e `brainMapVersion`).
+  `brain_map_test.go` falha se uma função citada sumir ou se o grafo ficar inconsistente.
+- **Atenções que o mapa mostra:** a resposta não espera a análise de mídia terminar (ela roda em
+  paralelo; a mídia só entra no histórico quando já analisada); `LimitReader.Resolve` hoje sempre
+  devolve ilimitado; sem linha em `messaging.rollout_configs` o modo é `active`.
+- `workflowContractVersion` e as variáveis `OMNI_N8N_*`, `OMNI_LLM_GATEWAY_URL` e
+  `OMNI_MEDIA_GATEWAY_URL` não são mais lidas (a VPS ainda as tem no `.env.production`: inofensivas,
+  limpar). `OMNI_INTERNAL_API_BASE_URL` continua (mídia de saída).
+- Passo 5 (a fazer): mostrar o caminho de uma conversa real no mapa a partir de `ai_runs`; o
+  board já aceita `highlight`.
+
 ## Envio de anexos, reenvio e fotos de perfil (2026-12-10, local, sem deploy)
 
 - **Destino sem telefone:** grupo (`@g.us`) e Instagram não têm `contact_phone`. O worker
@@ -72,7 +494,7 @@ Plano e decisões: `docs/omnichannel/QUALIFICACAO_LEADS_E_FUNIL.md`. Migration `
   `color` da etapa é opcional e só aceita chaves da paleta (`funnelColors`); é apenas visual.
 - **Prompt**: `appendFunnelInstructions` acrescenta "## 10. Funil de atendimento" (etapas, dados
   a descobrir, estado atual do card, objeções) e o schema ganha `funnel{stage_key, stage_reason,
-  fields{value,evidence}}` só com funil ativo. A IA **propõe**; `toProposal` descarta etapa/campo
+fields{value,evidence}}` só com funil ativo. A IA **propõe**; `toProposal` descarta etapa/campo
   fora do treinamento (lista em `rejected`, mostrado no simulador).
 - **Aplicação** (`ApplyAIFunnel`, depois do commit da triagem, só no caminho nativo): trava o card
   aberto do contato; cria na 1ª etapa se o contato nunca teve card; ignora card de outro agente;
@@ -142,7 +564,7 @@ Contrato do MVP-01:
   manter um único ambiente consumidor por número; parar o outro ambiente preservando volumes;
   encerrar a conversa de teste antes de validar um novo inbound.
 - Diagnóstico preventivo: correlacionar nesta ordem `webhook_events/messages → conversations.state
-  → automation_profiles → ai_dispatches → ai_runs → outbox`. Webhook 202 sozinho não prova que a
+→ automation_profiles → ai_dispatches → ai_runs → outbox`. Webhook 202 sozinho não prova que a
   automação estava elegível, e ausência de dispatch significa gate anterior ao n8n.
 
 Contrato do MVP-02:
@@ -199,21 +621,10 @@ pacote atômico autorizado; ler uma fase inteira não concede permissão para im
 
 ### Fronteira Go/PostgreSQL x n8n
 
-| Go/PostgreSQL | n8n |
-|---|---|
-| adapters, webhooks e assinatura | debounce e agrupamento |
-| dedupe e idempotência | montagem do contexto |
-| contatos, identidades, CRM e atribuição | chamada ao modelo configurado |
-| mensagens, mídias e estados | transcrição e visão |
-| setores, filas, responsáveis e RBAC | tools autorizadas pelo Go |
-| auditoria, custos, retenção e LGPD | decisão estruturada IA/handoff |
-| outbox e envio final | orquestração configurável |
-
-Regra absoluta: workflow n8n não envia diretamente para Evolution, WhatsApp Cloud ou
-Instagram e não grava no banco do produto. O Go decifra a chave somente para a chamada
-server-to-server, valida novamente a saída, aplica FSM/routing e cria mensagem `PENDING` +
-outbox. `OMNI_AI_EXECUTOR=native|n8n` é chave de rollout/rollback, não uma segunda fonte de
-configuração.
+Desde 2026-12-12 o atendimento por IA não passa pelo n8n (ver "Cérebro 100% Go"). O workflow
+`omnibrain0000001` da VPS fica parado até decisão do dono; não editar sem aprovação. A regra
+continua: nada fora do Go envia para canal ou grava no banco do produto; resposta sai só por
+mensagem `PENDING` + outbox.
 
 O cofre `messaging.ai_credentials` e global por conta e pode ser consumido por
 outros modulos somente por fachada server-side explicita, injetada no composition
@@ -239,6 +650,46 @@ Exige agente ativo na instancia (senao 409) e recusa grupos/encerradas. Auditori
 (migration 0336). Teste: `store_resume_ai_integration_test.go` (banco descartavel
 `omni_resume_test_*`, schema copiado do local). No front, o cabecalho mostra "Devolver para IA"
 quando `aiStatus === "human"` e esconde o "Assumir" nesse caso.
+
+### Ligar a "IA geral" é complexo demais (incidente na VPS, 2026-12-12; a simplificar)
+
+O botão "IA geral" só salva `automation_profiles.enabled`. A IA só atende quando **todas** as
+condições abaixo valem (`AutomationBindingReadiness` e `ActiveAgentForInstance`). Hoje cada uma
+fica numa tela diferente, e o erro mostra só a primeira que falhou:
+
+1. **Perfil** do cliente apontando para número + agente: Configurar → Atendimento.
+2. **Vínculo vigente** número ↔ mesmo cliente (`channel_client_bindings`): Configurar → Avançado →
+   Clientes por canal. Sem ele: "O numero precisa ter um vinculo ativo com o mesmo cliente do
+   perfil de automacao" (409 `automation_binding_mismatch`).
+3. **Agente ativo**, com chave e versão publicada (provider + modelo): Configurar → IA. Sem isso:
+   409 `automation_not_ready`.
+4. **Número ativo** (`whatsapp_instances.is_active`).
+5. A conversa precisa estar com a IA, não em `human_active`. Conversa assumida por humano só
+   volta com "Devolver para IA".
+
+Incidente: o local funcionava porque o vínculo foi criado lá em 2026-12-09. Na VPS o vínculo não
+existia e o agente estava desativado, e configuração não vai no deploy. Foi corrigido direto no
+banco da VPS, numa transação que reproduz a API (vínculo + evento `created` com o usuário dono,
+agente ativado, perfil ligado), com a checagem de prontidão antes do commit. A chamada pela API
+com o login do usuário foi negada pela permissão.
+
+**Simplificar (princípio 5 da skill, aviso acionável inline):**
+
+- Ao ligar a IA geral, a API deve devolver a lista do que falta, e não só o primeiro erro.
+- O próprio toggle deve oferecer cada correção, pela mesma API canônica: "Vincular este número a
+  <cliente>" e "Ativar o agente <nome>".
+- Se o número não tem vínculo e quem liga pode gerenciar o número, o vínculo pode ser criado no
+  mesmo clique, com confirmação.
+- Mostrar no cabeçalho por que a IA não responde em uma conversa (humano, sem vínculo, agente
+  desligado).
+
+**Diferenças de ambiente que confundem o diagnóstico:**
+
+- Até 2026-12-12 a VPS usava `OMNI_AI_EXECUTOR=n8n`; a partir do próximo deploy só existe o
+  caminho Go (o funil passa a valer na VPS também).
+- O número pessoal (final 8129) está conectado na VPS à Evolution (Omnichannel) **e** à WAHA
+  (robô da Automação). Não existe trava entre os módulos: com os dois ligados, o cliente recebe
+  duas respostas. Regra operacional: ligar só um deles por número.
 
 ### IA calada depois do vinculo do numero (corrigido 2026-12-09)
 
@@ -493,6 +944,7 @@ remover ou aplicar regras do omnichannel a ids de outro módulo.
   continuam pendentes e nunca são executados sem autorização operacional explícita.
 
 ## 🔴 Backlog de funcionalidades + bugs conhecidos (a pedido do dono, 2026-07-18)
+
 **Prioridade do dono: FUNCIONALIDADES primeiro; aparência + estes bugs DEPOIS.** NÃO polir UI nem
 corrigir isto antes de fechar as funcionalidades pendentes. Descobertos com WhatsApp **real** pareado
 (conversa ao vivo — o pareamento local já funciona, ver `docs/omnichannel/ESTADO.md`).
@@ -530,9 +982,9 @@ corrigir isto antes de fechar as funcionalidades pendentes. Descobertos com What
 
 > **F6 — envio via outbox + mídia (`http_send.go`, `service_outbound.go`, `outbound_handler.go`,
 > `service_media.go`, `store_outbound.go`, `media_storage.go`, `ssrf.go`).** `POST
-> /conversations/{id}/messages` cria a mensagem `PENDING`/`OUTBOUND`, grava mídia em **disco
+/conversations/{id}/messages` cria a mensagem `PENDING`/`OUTBOUND`, grava mídia em **disco
 > (raiz privada, fora de `UPLOADS_DIR`)**, **enfileira em `platform/jobs`** (`ordering_key =
-> conversation_id`, FIFO por conversa) e publica `message.created`. O **worker da F3** chama o
+conversation_id`, FIFO por conversa) e publica `message.created`. O **worker da F3** chama o
 > `OutboundHandler` → `channel.Provider.SendMessage` → `SENT`/`FAILED` + `message.updated`
 > (mínimo). `GET .../messages/{mid}/media` faz **stream com `Range`** (`http.ServeContent`, sem
 > `io.ReadAll`), exclui `hidden_messages` (→404) e rehidrata mídia inbound sob demanda. **Não
@@ -551,16 +1003,9 @@ corrigir isto antes de fechar as funcionalidades pendentes. Descobertos com What
   tokens/custo e retenção. O unique tenant-scoped impede cobrança duplicada; FKs compostas
   impedem associar mensagem/conversa/versão de outra conta.
 - `GET /conversations/{cid}/messages/{mid}/media/analyses` retorna somente metadados derivados
-  ao operador autorizado. O gateway interno `GET /v1/runtime/omnichannel/media/{messageId}`
-  exige token cifrado curto `media-stream.v1`, valida account+analysis+message e nunca expõe
-  storage key. O `media.fetch` chama somente o webhook `omnichannel-brain-media`; o workflow
-  interpreta áudio/imagem/vídeo/documento e devolve JSON, mas somente o Go valida/persiste e
-  continua o dispatch/outbox. Nenhum workflow da Automação foi alterado.
-- No workflow multimodal, o sandbox do Code node não oferece o construtor global `URL`: a
-  validação do `mediaUrl` usa parser restrito e aceita HTTP somente para hosts internos. Os
-  payloads OpenAI/Gemini são montados em `Preparar midia para IA`; os HTTP nodes recebem apenas
-  `JSON.stringify($json.providerBody)`. Não remontar objetos multimodais complexos na expressão
-  `jsonBody`, pois o parser do n8n rejeita a sintaxe antes de chamar o provider.
+  ao operador autorizado. A análise é feita pelo Go (`media_analysis.go`, `media_fetch_handler.go`),
+  que chama o provider configurado e persiste o resultado. O gateway de mídia e o workflow
+  `omnichannel-brain-media` do n8n foram removidos em 2026-12-12.
 
 O bloqueio de IA por contato (`PUT /v1/omnichannel/conversations/{id}/ai-restriction`) é
 account-scoped e fail-closed: ao bloquear, incrementa a geração e cancela mensagens/outbox/
@@ -585,14 +1030,9 @@ dispatches AI pendentes no mesmo commit; `allow` apenas remove a restrição per
 - `messaging.ai_tool_bindings` é configuração por agente/conta; nasce desabilitado, sem credencial,
   e aceita apenas `read`, `propose_write` ou `approved_write`. As rotas de configuração são
   `/agents/{id}/tool-bindings` e exigem `omnichannel.agents.manage`.
-- `POST /v1/internal/omnichannel/ai/tool-calls` é server-to-server: só aceita o token cifrado curto
-  do brain, timestamp/HMAC, `dispatch_id`/`generation` correspondentes e binding do agente da
-  versão despachada. Não usa JWT nem account vindo do body. `call_id` é único por dispatch; retry
-  devolve o mesmo resultado e nunca repete um handler.
-- `POST /v1/internal/omnichannel/ai/tool-call-signatures` é a única rota que assina chamadas do
-  orquestrador n8n. Ela valida o binding habilitado, operação e schema sob o dispatch antes de
-  devolver a assinatura HMAC; nunca devolve a chave do provider. O workflow próprio usa essa rota
-  e depois chama `tool-calls`, sem credencial estática n8n.
+- As ferramentas rodam dentro do Go (`ai_tool_executor.go`), sob o dispatch, validando binding
+  habilitado, operação, schema e `dispatch_id`/`generation`. As rotas internas `tool-calls` e
+  `tool-call-signatures` do n8n foram removidas em 2026-12-12.
 - O registry é explícito e injetável (`WithAIToolRegistry`). Sem adaptador registrado, a chamada é
   negada/auditada; não existe fallback para SQL, HTTP, credencial ou URL escolhida pelo modelo.
   Modo de escrita sempre retorna `approvalRequired` até haver aprovação humana persistida.
@@ -605,9 +1045,8 @@ dispatches AI pendentes no mesmo commit; `allow` apenas remove a restrição per
   provider diretamente.
 - Knowledge bases, documents, chunks e `ai_knowledge_bindings` vivem em `messaging.*`. Publicar
   documento exige chunks; FTS retorna somente evidências de documentos publicados e bases/bindings
-  habilitados, com `topK`/`minScore` escopados por agente/conta. A base manual e o loop n8n assinado
-  estão fechados localmente na E6; importação/ativação no runtime continua uma operação de rollout
-  separada. O registry default possui apenas `knowledge.search`, que consulta o PostgreSQL no
+  habilitados, com `topK`/`minScore` escopados por agente/conta. A base manual e o loop de ferramentas
+  em Go estão fechados localmente. O registry default possui apenas `knowledge.search`, que consulta o PostgreSQL no
   escopo account+agent e devolve evidências limitadas; integrações corporativas sem contrato estável
   precisam ser registradas explicitamente e binding sem handler falha fechado.
 - As credenciais de IA do agente usam um keyring cifrado e versionado
@@ -638,18 +1077,18 @@ limites). Nunca duplicar esses dados em `messaging.*`.
 (`whats-test/apps/atendimento-online-api/prisma/schema.prisma`), camelCase → snake_case e
 `tenantId` → `account_id`. A 9ª (`outbox`) não vem do port.
 
-| Tabela | Origem | Nota |
-|---|---|---|
-| `whatsapp_instances` | `WhatsAppInstance` | `UNIQUE(account_id, instance_name)`. `provider`/`provider_config`/`credentials_ciphertext` são **novas** (D-A) |
-| `whatsapp_instance_user_grants` | **nova (0298/P1A)** | acesso relacional por conexão; PK/FKs compostas por conta; revogação lógica e revisão otimista |
-| `conversations` | `Conversation` | `UNIQUE(account_id, external_id, channel, instance_scope_key)`. `state`/`department_id`/`queue_id`/`assigned_user_id`/`extracted_fields` são **novas** |
-| `messages` | `Message` | `(account_id, created_at)`, `(conversation_id, created_at)`. **F6 (0207)**: `media_storage_key` (path relativo à raiz privada, nunca no JSON) + `media_source_kind` (`disk`\|`url_encrypted`) |
-| `contacts` | `Contact` | Desde 0211, telefone opcional e único quando preenchido; identidade multicanal fica em `contact_identities` |
-| `saved_stickers` | `SavedSticker` | poda FIFO 200/conta = regra de service (F12) |
-| `audit_events` | `AuditEvent` | |
-| `hidden_messages` | `HiddenMessageForUser` | "apagar para mim"; `UNIQUE(user_id, message_id)` |
-| `account_config` | `AtendimentoTenantConfig` | `retention_days` 15 / `max_upload_mb` 500 (defaults do legado) |
-| `outbox` | **nova** | envio durável. Contrato: `specs/OMNI-F3.md` §F3.2 |
+| Tabela                          | Origem                    | Nota                                                                                                                                                                                          |
+| ------------------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `whatsapp_instances`            | `WhatsAppInstance`        | `UNIQUE(account_id, instance_name)`. `provider`/`provider_config`/`credentials_ciphertext` são **novas** (D-A)                                                                                |
+| `whatsapp_instance_user_grants` | **nova (0298/P1A)**       | acesso relacional por conexão; PK/FKs compostas por conta; revogação lógica e revisão otimista                                                                                                |
+| `conversations`                 | `Conversation`            | `UNIQUE(account_id, external_id, channel, instance_scope_key)`. `state`/`department_id`/`queue_id`/`assigned_user_id`/`extracted_fields` são **novas**                                        |
+| `messages`                      | `Message`                 | `(account_id, created_at)`, `(conversation_id, created_at)`. **F6 (0207)**: `media_storage_key` (path relativo à raiz privada, nunca no JSON) + `media_source_kind` (`disk`\|`url_encrypted`) |
+| `contacts`                      | `Contact`                 | Desde 0211, telefone opcional e único quando preenchido; identidade multicanal fica em `contact_identities`                                                                                   |
+| `saved_stickers`                | `SavedSticker`            | poda FIFO 200/conta = regra de service (F12)                                                                                                                                                  |
+| `audit_events`                  | `AuditEvent`              |                                                                                                                                                                                               |
+| `hidden_messages`               | `HiddenMessageForUser`    | "apagar para mim"; `UNIQUE(user_id, message_id)`                                                                                                                                              |
+| `account_config`                | `AtendimentoTenantConfig` | `retention_days` 15 / `max_upload_mb` 500 (defaults do legado)                                                                                                                                |
+| `outbox`                        | **nova**                  | envio durável. Contrato: `specs/OMNI-F3.md` §F3.2                                                                                                                                             |
 
 `account_id uuid not null references core.accounts(id) on delete cascade` em **todas**.
 
@@ -679,16 +1118,11 @@ na anterior, **sem erro**).
   Upsert por telefone precisa repetir o predicado do índice parcial no `ON CONFLICT`.
 - `contact_notes` é a persistência canônica das notas humanas; o front não deve manter nota
   somente em estado reativo.
-- `OMNI_AI_EXECUTOR=native|n8n`: provider/modelo/chave continuam no banco/painel. O modo `n8n`
-  usa o contrato versionado brain.v2/brain.v3 e a rota Go `POST /v1/runtime/omnichannel/llm-gateway`,
-  que aceita somente `brain.request.v2` e `brain.request.v3`; a chave é
-  selada em token curto pelo `secretbox` e nunca aparece no payload/export do n8n. Sem
-  `OMNI_N8N_INTERNAL_TOKEN` o boot permanece native. O workflow nunca toca canal, estado, fila ou
-  outbox.
+- Provider/modelo/chave continuam no banco/painel; o executor é sempre o Go (o modo n8n foi removido em 2026-12-12).
 - `reply_draft` sai somente por `SendService.SendAIMessage` (mensagem PENDING + outbox).
   `needs_human=false` mantém `ai_active` para o próximo turno; `true` envia a transição e
   segue para routing. Falha de enqueue faz fail-open para humano.
-- Contrato e roadmap: `docs/omnichannel/ARQUITETURA_HIBRIDA_N8N.md`.
+- `docs/omnichannel/ARQUITETURA_HIBRIDA_N8N.md` é histórico (executor n8n removido).
 
 ### `outbox` — a tabela é daqui, o engine não
 
@@ -705,18 +1139,18 @@ dela**. Como o UNIQUE global saiu, **prefixar a chave com o `account_id` é desn
 Prefixo `/v1/omnichannel`, `RequireAuth` + gate de módulo no Chain (`moduleGatingRules` em
 `app.go`). Mapa Node→Go completo: `PLANO_PORT_OMNICHANNEL.md` §8.
 
-| Rota | Nota |
-|---|---|
-| `GET /conversations` | `instanceId?`; ordena `last_message_at DESC`; **sem paginação**; **array direto** |
-| `GET /conversations/{id}/messages` | `limit` 1..200 (default 100) + `beforeId` |
-| `GET /conversations/{cid}/messages/{mid}` | |
-| `GET /contacts` · `POST /contacts` · `PATCH /contacts/{id}` | POST devolve `{contact, conversation}` |
-| `GET /account` · `PATCH /account` | shape = `mapTenantResponse` do legado |
-| `GET /tenant` | **alias de `GET /account`** — o front verbatim chama os dois; mesmo shape `TenantSettings`/`AccountSettingsView`. O inbox usa só `maxUploadMb`; a config usa o objeto inteiro |
-| `GET /users` | membros ATIVOS da conta (picker de atribuição do inbox), shape `TenantUser[]`. Reusa `ListAssignableUsers` (`core.account_users`); `role` = valor neutro (GAP DECLARADO do RBAC custom, ver `GetInstanceManagement`) |
-| `GET /tenant/whatsapp/instances` · `GET /tenant/whatsapp/instances/access` | filtro **corrigido** (ver A2) |
-| `POST /conversations/{id}/messages` | **F6** envio. Body do legado + `idempotencyKey?`. TEXT exige `content` (≤4000); mídia exige `mediaUrl`. **200** enfileirado · **202** falhou ao enfileirar (mensagem `FAILED`) · **403** VIEWER · **413/415** upload · **422/403** anti-SSRF de `mediaUrl` http(s) |
-| `GET /conversations/{cid}/messages/{mid}/media` | **F6** stream com `Range` (`http.ServeContent`). `disposition=inline\|attachment`, `download`. Exclui `hidden_messages`→404. `Cache-Control: private, no-store` + `Pragma: no-cache` + `Expires: 0` + `nosniff` |
+| Rota                                                                       | Nota                                                                                                                                                                                                                                                               |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /conversations`                                                       | `instanceId?`; ordena `last_message_at DESC`; **sem paginação**; **array direto**                                                                                                                                                                                  |
+| `GET /conversations/{id}/messages`                                         | `limit` 1..200 (default 100) + `beforeId`                                                                                                                                                                                                                          |
+| `GET /conversations/{cid}/messages/{mid}`                                  |                                                                                                                                                                                                                                                                    |
+| `GET /contacts` · `POST /contacts` · `PATCH /contacts/{id}`                | POST devolve `{contact, conversation}`                                                                                                                                                                                                                             |
+| `GET /account` · `PATCH /account`                                          | shape = `mapTenantResponse` do legado                                                                                                                                                                                                                              |
+| `GET /tenant`                                                              | **alias de `GET /account`** — o front verbatim chama os dois; mesmo shape `TenantSettings`/`AccountSettingsView`. O inbox usa só `maxUploadMb`; a config usa o objeto inteiro                                                                                      |
+| `GET /users`                                                               | membros ATIVOS da conta (picker de atribuição do inbox), shape `TenantUser[]`. Reusa `ListAssignableUsers` (`core.account_users`); `role` = valor neutro (GAP DECLARADO do RBAC custom, ver `GetInstanceManagement`)                                               |
+| `GET /tenant/whatsapp/instances` · `GET /tenant/whatsapp/instances/access` | filtro **corrigido** (ver A2)                                                                                                                                                                                                                                      |
+| `POST /conversations/{id}/messages`                                        | **F6** envio. Body do legado + `idempotencyKey?`. TEXT exige `content` (≤4000); mídia exige `mediaUrl`. **200** enfileirado · **202** falhou ao enfileirar (mensagem `FAILED`) · **403** VIEWER · **413/415** upload · **422/403** anti-SSRF de `mediaUrl` http(s) |
+| `GET /conversations/{cid}/messages/{mid}/media`                            | **F6** stream com `Range` (`http.ServeContent`). `disposition=inline\|attachment`, `download`. Exclui `hidden_messages`→404. `Cache-Control: private, no-store` + `Pragma: no-cache` + `Expires: 0` + `nosniff`                                                    |
 
 ### Rotas de gestão de instância (escrita) — `http_instances.go`
 
@@ -724,17 +1158,17 @@ Prefixo `/v1/omnichannel`, `RequireAuth` + gate de módulo no Chain (`moduleGati
 do Principal, nunca do body. Erros por `writeSessionError` (409 `number_in_use` /
 `instance_name_conflict` / `channel_limit`; 404 fora de escopo; 403 `forbidden`).
 
-| Rota | Nota |
-|---|---|
-| `POST /tenant/whatsapp/instances` | cria; body = formulário do front (`instanceName`, `displayName?`, `phoneNumber?`, `evolutionApiKey?`, `queueLabel?`, `userScopePolicy`, `responsibleUserId?`, `isDefault`, `isActive`). Provider default `evolution`. Devolve `WhatsAppInstanceRecord`. **201** |
-| `PATCH /tenant/whatsapp/instances/{id}` | atualiza; full-replace do formulário. `evolutionApiKey` é **só-se-presente** (ausente = mantém a credencial). `isDefault=true` → `PromoteDefault`. **200** |
-| `PUT /tenant/whatsapp/limits` | body `{ maxChannels }`, faixa 1–100. **Somente `platform_admin`**; grava `core.account_modules.config.max_whatsapp_numbers`, preserva as outras chaves e rejeita teto abaixo do total ativo. **200** |
-| `GET /tenant/whatsapp/instances/{id}/capabilities` | resolve o provider da instância por id → `registry.Get(provider).Capabilities()`. Devolve `OmniCapabilities` (camelCase: `supportsTemplates`/`requires24hWindow`/`supportsReaction`/`supportsSticker`/`supportsGroups`/`maxMediaBytes`). Metadado do provider (não exige admin). Sem esta rota o front mostra "capacidades DEGRADADAS" por número. **200** |
-| `DELETE /tenant/whatsapp/instances/{id}` | remove a instância. **BLOQUEIA com 409 `instance_has_conversations`** se houver conversas atreladas (o front usa "Desativar"=PATCH `isActive:false` no caso comum; delete duro só sem histórico). Só admin; fora de escopo → 404. **204** |
-| `PUT /tenant/whatsapp/instances/{id}/users` | body = `{ userIds: string[] }` (o front manda `userIds`, não `assignedUserIds`). Filtra p/ membros ativos da conta. **200** |
-| `POST /tenant/whatsapp/validate-endpoints` | body `{ instanceId?, instanceName? }`; valida **config** (não faz probe vivo — ver gap 7). **200** |
-| `POST /tenant/whatsapp/instances/{id}/history/reset` | reset lógico de uma conexão, com confirmação exata e revisão otimista; preserva dados e auditoria. **200/403/404/409/422** |
-| `POST /tenant/whatsapp/conversations/clear` | compatibilidade inerte; não lê body e nunca apaga/delega. **409 `history_reset_moved`** |
+| Rota                                                 | Nota                                                                                                                                                                                                                                                                                                                                                       |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /tenant/whatsapp/instances`                    | cria; body = formulário do front (`instanceName`, `displayName?`, `phoneNumber?`, `evolutionApiKey?`, `queueLabel?`, `userScopePolicy`, `responsibleUserId?`, `isDefault`, `isActive`). Provider default `evolution`. Devolve `WhatsAppInstanceRecord`. **201**                                                                                            |
+| `PATCH /tenant/whatsapp/instances/{id}`              | atualiza; full-replace do formulário. `evolutionApiKey` é **só-se-presente** (ausente = mantém a credencial). `isDefault=true` → `PromoteDefault`. **200**                                                                                                                                                                                                 |
+| `PUT /tenant/whatsapp/limits`                        | body `{ maxChannels }`, faixa 1–100. **Somente `platform_admin`**; grava `core.account_modules.config.max_whatsapp_numbers`, preserva as outras chaves e rejeita teto abaixo do total ativo. **200**                                                                                                                                                       |
+| `GET /tenant/whatsapp/instances/{id}/capabilities`   | resolve o provider da instância por id → `registry.Get(provider).Capabilities()`. Devolve `OmniCapabilities` (camelCase: `supportsTemplates`/`requires24hWindow`/`supportsReaction`/`supportsSticker`/`supportsGroups`/`maxMediaBytes`). Metadado do provider (não exige admin). Sem esta rota o front mostra "capacidades DEGRADADAS" por número. **200** |
+| `DELETE /tenant/whatsapp/instances/{id}`             | remove a instância. **BLOQUEIA com 409 `instance_has_conversations`** se houver conversas atreladas (o front usa "Desativar"=PATCH `isActive:false` no caso comum; delete duro só sem histórico). Só admin; fora de escopo → 404. **204**                                                                                                                  |
+| `PUT /tenant/whatsapp/instances/{id}/users`          | body = `{ userIds: string[] }` (o front manda `userIds`, não `assignedUserIds`). Filtra p/ membros ativos da conta. **200**                                                                                                                                                                                                                                |
+| `POST /tenant/whatsapp/validate-endpoints`           | body `{ instanceId?, instanceName? }`; valida **config** (não faz probe vivo — ver gap 7). **200**                                                                                                                                                                                                                                                         |
+| `POST /tenant/whatsapp/instances/{id}/history/reset` | reset lógico de uma conexão, com confirmação exata e revisão otimista; preserva dados e auditoria. **200/403/404/409/422**                                                                                                                                                                                                                                 |
+| `POST /tenant/whatsapp/conversations/clear`          | compatibilidade inerte; não lê body e nunca apaga/delega. **409 `history_reset_moved`**                                                                                                                                                                                                                                                                    |
 
 Semânticas duras: `phoneNumber` passa pelo `number_guard` (um número, uma instância);
 `instance_name` colide no índice único → 409 `instance_name_conflict`; `responsibleUserId`
@@ -751,15 +1185,16 @@ A `InstanceView` agora expõe `provider`. Detalhe em docs/omnichannel/ESTADO.md 
 `/v1/public/*` e `/s/{slug}` não estão em `moduleGatingRules`.
 
 ### Rotas F12 — figurinhas · GIF · avatar (2026-07-18)
+
 Código novo (house-standard), spec `docs/omnichannel/specs/OMNI-F12.md`. Front do GIF/sticker já usa `apiFetch` (repontado na F1); o avatar foi repontado p/ a rota pública. Migration **0210** (`saved_stickers.storage_key` + `data_url` nullable).
 
-| Rota | Nota |
-|---|---|
-| `GET\|POST\|DELETE /stickers` | Figurinhas por conta. `dataUrl` na resposta é **base64 REAL** relido do disco (o front DESCARTA em silêncio o que não começa com `data:image/`). Bytes em disco (`media_storage` da F6, `{acct}/stickers/{rand}.{ext}`), coluna `storage_key`; poda **FIFO >200** (linha+arquivo). Teto **~1MB** decodificado (sniff de mime→415; acima→413). Cache `private`. Perms: GET=`conversations.view`, POST/DELETE=`conversations.reply`. Fora de escopo→404 |
-| `GET /gif/search?q=&limit=` | Tenor v2. Erro é **SOFT (200 + `error`)**, nunca 4xx/5xx (senão apaga a msg acionável no `catch` do front). `limit` 1..40 default 24; `q` vazio→`items:[]` sem chamar o Tenor. Perm `conversations.reply` |
-| `GET /gif/media?url=` | Proxy do GIF: allowlist 4 hosts Tenor + anti-SSRF F6 (no-redirect) + stream, cache 1h. 400 host/URL, 502 upstream |
-| `GET\|PUT /gif/settings` | Chave do Tenor em `core.platform_settings['omnichannel_gif']`, **CIFRADA** (secretbox `v1:` — não repete o gap do calendar que grava cru). Só `platform_admin`; saída `{set,last4}`. É **daqui** que a chave entra (princípio 1: nunca de env) |
-| `GET /v1/public/omnichannel/avatar?url=` | Proxy do avatar WhatsApp **PÚBLICO** (`http_avatar.go`, C4 opção A): o front põe a URL no `<img src>`, que não manda token → fora do gate. Allowlist dos 4 hosts WA + anti-SSRF F6 + **no-redirect** + rate-limit por IP. 403 host, 422 esquema, 400 sem url, 204 falha/vazio (cai nas iniciais) |
+| Rota                                     | Nota                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET\|POST\|DELETE /stickers`            | Figurinhas por conta. `dataUrl` na resposta é **base64 REAL** relido do disco (o front DESCARTA em silêncio o que não começa com `data:image/`). Bytes em disco (`media_storage` da F6, `{acct}/stickers/{rand}.{ext}`), coluna `storage_key`; poda **FIFO >200** (linha+arquivo). Teto **~1MB** decodificado (sniff de mime→415; acima→413). Cache `private`. Perms: GET=`conversations.view`, POST/DELETE=`conversations.reply`. Fora de escopo→404 |
+| `GET /gif/search?q=&limit=`              | Tenor v2. Erro é **SOFT (200 + `error`)**, nunca 4xx/5xx (senão apaga a msg acionável no `catch` do front). `limit` 1..40 default 24; `q` vazio→`items:[]` sem chamar o Tenor. Perm `conversations.reply`                                                                                                                                                                                                                                             |
+| `GET /gif/media?url=`                    | Proxy do GIF: allowlist 4 hosts Tenor + anti-SSRF F6 (no-redirect) + stream, cache 1h. 400 host/URL, 502 upstream                                                                                                                                                                                                                                                                                                                                     |
+| `GET\|PUT /gif/settings`                 | Chave do Tenor em `core.platform_settings['omnichannel_gif']`, **CIFRADA** (secretbox `v1:` — não repete o gap do calendar que grava cru). Só `platform_admin`; saída `{set,last4}`. É **daqui** que a chave entra (princípio 1: nunca de env)                                                                                                                                                                                                        |
+| `GET /v1/public/omnichannel/avatar?url=` | Proxy do avatar WhatsApp **PÚBLICO** (`http_avatar.go`, C4 opção A): o front põe a URL no `<img src>`, que não manda token → fora do gate. Allowlist dos 4 hosts WA + anti-SSRF F6 + **no-redirect** + rate-limit por IP. 403 host, 422 esquema, 400 sem url, 204 falha/vazio (cai nas iniciais)                                                                                                                                                      |
 
 Costura no `module.go`: `NewGifService(store, secretBox)` + `NewStickerService(store, media, logger)` no `Build()`; `RegisterGifRoutes`/`RegisterStickerRoutes` (gated) + `registerAvatarRoutes` (público) no `RegisterRoutes`.
 
@@ -799,9 +1234,10 @@ O contrato é `web-reference/app/types/index.ts`. **Divergir um campo quebra o f
 `whats-test/.../services/whatsapp-instances.ts:681-683`:
 
 ```ts
-const accessibleInstances = isTenantAdmin || activeInstances.length <= 1
+const accessibleInstances =
+  isTenantAdmin || activeInstances.length <= 1
     ? activeInstances
-    : activeInstances;   // <- os dois ramos devolvem a MESMA coisa
+    : activeInstances; // <- os dois ramos devolvem a MESMA coisa
 ```
 
 Ou seja: **todo usuário vê todas as instâncias**. É isolamento (princípio 2), então o port
@@ -816,18 +1252,18 @@ acesso a nenhuma instância ⇒ inbox **vazio** (fail-close), nunca o inbox inte
 `<= 1` que o próprio código morto do legado tinha e que evita trancar todos fora numa conta com
 um só número:
 
-| Ator | Instâncias visíveis |
-|---|---|
-| admin da conta / `platform_admin` | todas as ativas (`unrestricted`) |
-| qualquer usuário, conta com **≤ 1** instância ativa | a única ativa |
-| demais | ativas com `responsible_user_id = <principal>` |
-| resultado vazio | **vê nada** (fail-close), nunca "vê tudo" |
+| Ator                                                | Instâncias visíveis                            |
+| --------------------------------------------------- | ---------------------------------------------- |
+| admin da conta / `platform_admin`                   | todas as ativas (`unrestricted`)               |
+| qualquer usuário, conta com **≤ 1** instância ativa | a única ativa                                  |
+| demais                                              | ativas com `responsible_user_id = <principal>` |
+| resultado vazio                                     | **vê nada** (fail-close), nunca "vê tudo"      |
 
 Toda rota da F7 resolve a conversa por **DOIS gates somados com `AND`** (`resolveConversation`
 em `service_actions.go`): o de instância (F7, acima) **e** o de fila (F8,
 `GetVisibleConversation`). O mais restritivo vence; unir com `OR` reabriria o furo. Fora de
 qualquer um → **404**. **DIVERGE de propósito do legado** (registrado em `docs/LEGADO.md`).
-*Pendência:* as rotas de **leitura** (F2, `service.go:accessibleScopeKeys`) ainda usam a versão
+_Pendência:_ as rotas de **leitura** (F2, `service.go:accessibleScopeKeys`) ainda usam a versão
 parcial — unificar com `AccessibleScopeKeys` num passo futuro (a F7 não edita `service.go`).
 
 ## Gaps honestos desta fase (não são bugs — são dívida declarada)
@@ -871,41 +1307,41 @@ Registrados também em `docs/LEGADO.md`.
 
 ## Arquivos
 
-| Arquivo | Papel |
-|---|---|
-| `module.go` | catálogo (9 permissões + 3 role templates), `Build`, `handle` |
-| `model.go` | views do front, projeção `state → status`, erros do domínio |
-| `http.go` | rotas, `accountScope`/`callerFrom`, mapa de erros |
-| `service.go` | conversas e mensagens (paginação, escopo A2) |
-| `service_contacts.go` | contatos (CRUD do inbox) + helpers de telefone/nome |
-| `service_admin.go` | conta e instâncias (+ mapa `legacyRole`) |
-| `store_postgres.go` | conversas e mensagens |
-| `store_postgres_admin.go` | contatos, config, conta e instâncias |
-| `channel/provider.go` | **F4** interface `Provider` (5 métodos) + `SessionManager` + eventos canônicos + `Capabilities` + `Credentials` |
-| `channel/registry.go` | **F4** registry de providers por chave (`Get`/`Session`/`Has`) |
-| `channel/mock/mock.go` | **F4** adapter `mock` (sem rede: QR falso, conecta na hora, ecoa envio) |
-| `service_inbound.go` | **F4** webhook: resolve conta, verify, parse, mascara, dedupe+persiste; **F5** publica `message.created` pós-commit |
-| `store_webhook_events.go` | **F4** dedupe+domínio na MESMA tx; resolve conta por slug; instância por nome; **F5** devolve `inboundResult` (ids internos) |
-| `http_webhook.go` | **F4** rota PÚBLICA `/v1/webhooks/omnichannel/{provider}/{accountSlug}` + proteções |
-| `rate_limit.go` | **F4** limitador em memória por `provider:slug:ip` (rota pública) |
-| `service_session.go` | **F4** ciclo de sessão/QR + grava credencial cifrada (secretbox) |
-| `http_session.go` | **F4** rotas do painel `/v1/omnichannel/whatsapp/session/*` + credenciais |
-| `number_guard.go` | **F4** "um número, uma instância" INTERNO (só a própria conta) |
-| `qr_cache.go` | **F4** cache de QR em memória (TTL 120s; não sobrevive a restart). **Compartilhado** entre `SessionService` (connect síncrono + `/qrcode`) e `InboundService` (QR via webhook `QRCODE_UPDATED`) |
-| `publisher.go` | **F5/P0** interface `Publisher`, eventos internos compatíveis, `omnichannel.invalidate` e motivos fechados |
-| `realtime.go` | **F5/P0** produtores internos + invalidação pós-commit; o boundary realtime gera o `eventId` opaco e remove payload rico |
-| `http_send.go` | **F6** `RegisterSendRoutes` + `POST /messages` + `GET /media`; `writeSendError` (413/415/422/403/404); `callerCanReply` (VIEWER→403) |
-| `service_outbound.go` | **F6** `SendService`: escopo→reply→upload→cria PENDING→enfileira→`message.created`→audita; `Enqueuer` (fatia do outbox); `OutboundJobKind` |
-| `outbound_handler.go` | **F6** `OutboundHandler` (jobs.Handler): resolve provider/credencial→`SendMessage`→`SENT`/`FAILED`→`message.updated`; `isTerminalJobError` espelha o engine |
-| `service_media.go` | **F6** `MediaService`: escopo + `hidden`→404 + rehidratação one-shot; abre o arquivo p/ `ServeContent` |
-| `store_outbound.go` | **F6** cria OUTBOUND + colunas de mídia + `last_message_at`; `Mark{Sent,Failed}`; descriptor da mídia; `InsertAudit`; `GetMaxUploadBytes`; leitura do outbox p/ idempotência |
-| `media_storage.go` | **F6** `DiskMediaStorage` (raiz **privada**): `Save` (data URL/http streaming), `SaveReader` (rehidratação), `Open` (containment); allowlist de mime |
-| `ssrf.go` | **F6** guarda anti-SSRF reutilizável (F12 reusa): IP resolvido no `Control` do dialer, sem redirect; `validatePublicURL` (422 scheme / 403 host interno) |
-| `http_actions.go` | **F7** `RegisterActionRoutes` (11 rotas) + handlers + `writeActionError` (409 acionável); `actionScope` (accountID+Principal) |
-| `service_actions.go` | **F7** `ActionsService`: status/assign via FSM, open-conversation, `resolveConversation` (gate instância AND fila), realtime `conversation.updated`, auditoria |
-| `service_actions_messages.go` | **F7** reaction/forward/delete-for-me/delete-for-all; `forward` reusa o `SendService` (outbox F6) |
-| `store_postgres_scope.go` | **F7** `AccessibleScopeKeys` (escopo de instância corrigido, C3) + `SyncAssignedToID` (reconcilia a coluna do front) |
-| `store_postgres_actions.go` | **F7** `HideMessages` (delete-for-me), `ListActionMessages`, `ConversationChannelTarget`, `Find/CreateContactConversation` |
+| Arquivo                       | Papel                                                                                                                                                                                           |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `module.go`                   | catálogo (9 permissões + 3 role templates), `Build`, `handle`                                                                                                                                   |
+| `model.go`                    | views do front, projeção `state → status`, erros do domínio                                                                                                                                     |
+| `http.go`                     | rotas, `accountScope`/`callerFrom`, mapa de erros                                                                                                                                               |
+| `service.go`                  | conversas e mensagens (paginação, escopo A2)                                                                                                                                                    |
+| `service_contacts.go`         | contatos (CRUD do inbox) + helpers de telefone/nome                                                                                                                                             |
+| `service_admin.go`            | conta e instâncias (+ mapa `legacyRole`)                                                                                                                                                        |
+| `store_postgres.go`           | conversas e mensagens                                                                                                                                                                           |
+| `store_postgres_admin.go`     | contatos, config, conta e instâncias                                                                                                                                                            |
+| `channel/provider.go`         | **F4** interface `Provider` (5 métodos) + `SessionManager` + eventos canônicos + `Capabilities` + `Credentials`                                                                                 |
+| `channel/registry.go`         | **F4** registry de providers por chave (`Get`/`Session`/`Has`)                                                                                                                                  |
+| `channel/mock/mock.go`        | **F4** adapter `mock` (sem rede: QR falso, conecta na hora, ecoa envio)                                                                                                                         |
+| `service_inbound.go`          | **F4** webhook: resolve conta, verify, parse, mascara, dedupe+persiste; **F5** publica `message.created` pós-commit                                                                             |
+| `store_webhook_events.go`     | **F4** dedupe+domínio na MESMA tx; resolve conta por slug; instância por nome; **F5** devolve `inboundResult` (ids internos)                                                                    |
+| `http_webhook.go`             | **F4** rota PÚBLICA `/v1/webhooks/omnichannel/{provider}/{accountSlug}` + proteções                                                                                                             |
+| `rate_limit.go`               | **F4** limitador em memória por `provider:slug:ip` (rota pública)                                                                                                                               |
+| `service_session.go`          | **F4** ciclo de sessão/QR + grava credencial cifrada (secretbox)                                                                                                                                |
+| `http_session.go`             | **F4** rotas do painel `/v1/omnichannel/whatsapp/session/*` + credenciais                                                                                                                       |
+| `number_guard.go`             | **F4** "um número, uma instância" INTERNO (só a própria conta)                                                                                                                                  |
+| `qr_cache.go`                 | **F4** cache de QR em memória (TTL 120s; não sobrevive a restart). **Compartilhado** entre `SessionService` (connect síncrono + `/qrcode`) e `InboundService` (QR via webhook `QRCODE_UPDATED`) |
+| `publisher.go`                | **F5/P0** interface `Publisher`, eventos internos compatíveis, `omnichannel.invalidate` e motivos fechados                                                                                      |
+| `realtime.go`                 | **F5/P0** produtores internos + invalidação pós-commit; o boundary realtime gera o `eventId` opaco e remove payload rico                                                                        |
+| `http_send.go`                | **F6** `RegisterSendRoutes` + `POST /messages` + `GET /media`; `writeSendError` (413/415/422/403/404); `callerCanReply` (VIEWER→403)                                                            |
+| `service_outbound.go`         | **F6** `SendService`: escopo→reply→upload→cria PENDING→enfileira→`message.created`→audita; `Enqueuer` (fatia do outbox); `OutboundJobKind`                                                      |
+| `outbound_handler.go`         | **F6** `OutboundHandler` (jobs.Handler): resolve provider/credencial→`SendMessage`→`SENT`/`FAILED`→`message.updated`; `isTerminalJobError` espelha o engine                                     |
+| `service_media.go`            | **F6** `MediaService`: escopo + `hidden`→404 + rehidratação one-shot; abre o arquivo p/ `ServeContent`                                                                                          |
+| `store_outbound.go`           | **F6** cria OUTBOUND + colunas de mídia + `last_message_at`; `Mark{Sent,Failed}`; descriptor da mídia; `InsertAudit`; `GetMaxUploadBytes`; leitura do outbox p/ idempotência                    |
+| `media_storage.go`            | **F6** `DiskMediaStorage` (raiz **privada**): `Save` (data URL/http streaming), `SaveReader` (rehidratação), `Open` (containment); allowlist de mime                                            |
+| `ssrf.go`                     | **F6** guarda anti-SSRF reutilizável (F12 reusa): IP resolvido no `Control` do dialer, sem redirect; `validatePublicURL` (422 scheme / 403 host interno)                                        |
+| `http_actions.go`             | **F7** `RegisterActionRoutes` (11 rotas) + handlers + `writeActionError` (409 acionável); `actionScope` (accountID+Principal)                                                                   |
+| `service_actions.go`          | **F7** `ActionsService`: status/assign via FSM, open-conversation, `resolveConversation` (gate instância AND fila), realtime `conversation.updated`, auditoria                                  |
+| `service_actions_messages.go` | **F7** reaction/forward/delete-for-me/delete-for-all; `forward` reusa o `SendService` (outbox F6)                                                                                               |
+| `store_postgres_scope.go`     | **F7** `AccessibleScopeKeys` (escopo de instância corrigido, C3) + `SyncAssignedToID` (reconcilia a coluna do front)                                                                            |
+| `store_postgres_actions.go`   | **F7** `HideMessages` (delete-for-me), `ListActionMessages`, `ConversationChannelTarget`, `Find/CreateContactConversation`                                                                      |
 
 ## F7 — ações do inbox
 
@@ -951,13 +1387,13 @@ Registrados também em `docs/LEGADO.md`.
    Guardar em `handle` (novo campo `actions *ActionsService`).
 2. **Rotas** (no `handle.RegisterRoutes`): `RegisterActionRoutes(mux, h.actions, h.authMiddleware)`.
 3. **F4 reaction/delete-for-all — FEITO**: `channel.Provider` estendida (`SendReaction`/`DeleteForAll`
-   + `ReactionInput`/`DeleteInput`), implementada em `evolution`+`mock`; os pontos
-   `ErrProviderActionUnavailable` de `reaction`/`delete-for-all` viraram a chamada real (502 na
-   falha de transporte da reaction; `failedIds` por-id no delete). **Pendente de wiring no
-   `module.go`**: passar `omnichannel.WithActionsSecretBox(m.secretBox)` como argumento final de
-   `NewActionsService` para as ações síncronas decifrarem a credencial **por instância** (sem isso,
-   caem em `provider_config` + fallback de ambiente `EVOLUTION_*` do adapter). As demais sync ops
-   (group/sync/import) seguem 409 até a F4 expor os métodos.
+   - `ReactionInput`/`DeleteInput`), implementada em `evolution`+`mock`; os pontos
+     `ErrProviderActionUnavailable` de `reaction`/`delete-for-all` viraram a chamada real (502 na
+     falha de transporte da reaction; `failedIds` por-id no delete). **Pendente de wiring no
+     `module.go`**: passar `omnichannel.WithActionsSecretBox(m.secretBox)` como argumento final de
+     `NewActionsService` para as ações síncronas decifrarem a credencial **por instância** (sem isso,
+     caem em `provider_config` + fallback de ambiente `EVOLUTION_*` do adapter). As demais sync ops
+     (group/sync/import) seguem 409 até a F4 expor os métodos.
 
 - **Nomes de grupos**: a UI identifica grupos exclusivamente pelo JID `@g.us` e nunca deriva
   rótulos a partir dos últimos dígitos. O adapter Evolution implementa a capacidade opcional
@@ -965,6 +1401,7 @@ Registrados também em `docs/LEGADO.md`.
   ingest persiste esse nome em `conversations.contact_name` de forma best-effort. Falha de
   metadata não interrompe o webhook; o front exibe `Grupo sem nome` até o provedor informar o
   nome real. `pushName` de participante nunca é usado como nome de grupo.
+
 4. **Migration `0208`** exige `docker compose build --no-cache api` (embed.FS não re-embute com cache).
 
 ## F4 — canal, webhook e sessão
@@ -993,7 +1430,7 @@ Registrados também em `docs/LEGADO.md`.
   (sem envelope): o `create` embute-o direto em `body.webhook` (o envelope duplo `body.webhook.webhook.url`
   devolve 400 "Invalid url"); o `/webhook/set` o envolve em `{"webhook":{...}}`. A `webhookUrl` chega ao
   adapter via `cred.Config["webhookUrl"]`, montada no `credentialsFor` a partir de `WEBHOOK_RECEIVER_BASE_URL`
-  + slug da conta. Falha de `setWebhook` é logada em Warn (não aborta o connect; url logável, token não).
+  - slug da conta. Falha de `setWebhook` é logada em Warn (não aborta o connect; url logável, token não).
 - **Webhook** `POST /v1/webhooks/omnichannel/{provider}/{accountSlug}` — **público, FORA do gate**
   (não está sob `/v1/omnichannel`). Proteções na ordem: rate-limit `provider:slug:ip` → 429;
   content-type → 415; content-length (`MaxBytesReader`) → 413; **resolve conta por slug** → 404;
@@ -1025,11 +1462,11 @@ Registrados também em `docs/LEGADO.md`.
 ## F6 — envio via outbox e mídia
 
 - **Produtor, não fila.** A tabela `messaging.outbox` é da **F2** e o engine (claim `FOR UPDATE
-  SKIP LOCKED`, retry classificado, dead-letter, monitor de presas) é da **F3**
+SKIP LOCKED`, retry classificado, dead-letter, monitor de presas) é da **F3**
   (`platform/jobs`). A F6 só **produz** job (`Enqueuer.Enqueue`) e é dona do **handler de envio**.
 - **FIFO por conversa**: `ordering_key = conversation_id` (o engine garante a ordem; não burlar).
 - **Idempotência escopada por conta**: `idempotency_key` vai **cru** — o `unique (account_id,
-  idempotency_key)` do outbox é o mecanismo (não prefixar com `account_id`). Chave do cliente:
+idempotency_key)` do outbox é o mecanismo (não prefixar com `account_id`). Chave do cliente:
   pré-checagem antes de gravar mídia/mensagem (reenvio → **mesma** mensagem, sem linha nova).
   Chave ausente → o servidor deriva uma aleatória por requisição. Corrida (2 POST simultâneos com
   a mesma chave): o `created=false` do `Enqueue` remove o órfão `PENDING` e devolve a vencedora.
@@ -1048,7 +1485,7 @@ Registrados também em `docs/LEGADO.md`.
   `messageCols` (nunca no JSON).
 - **`GET /media`**: `http.ServeContent` (1º uso do repo) resolve `Range`/`206`/`Content-Range` sem
   `io.ReadAll` (D2). Content-Type explícito do mime salvo + `nosniff` + `Cache-Control: private,
-  no-store` + `Pragma: no-cache` + `Expires: 0`. Rehidratação one-shot
+no-store` + `Pragma: no-cache` + `Expires: 0`. Rehidratação one-shot
   (`requiresMediaDecrypt`/`url_encrypted`) via
   `provider.DownloadMedia` → grava disco → `message.updated` **completo** (sem `correlationId`).
 - **Anti-SSRF** (`ssrf.go`, F12 reusa): valida o **IP resolvido** (não o hostname) no `Control` do
@@ -1137,8 +1574,8 @@ e depois `up -d api`. Portas são fixas (api=9091) — não alterar.
   `/app/data/uploads`. A migration 0214 autoriza somente os eventos de auditoria
   `MESSAGE_MEDIA_READY|FAILED|RETRY` adicionados pela E1.
 - `ai_generation` e capturada antes da chamada ao modelo. Merge e criacao atomica de mensagem IA
-  + outbox exigem conversa `ai_active` e a mesma geracao. Evento humano incrementa a geracao e
-  cancela saidas IA pendentes dentro da transacao.
+  - outbox exigem conversa `ai_active` e a mesma geracao. Evento humano incrementa a geracao e
+    cancela saidas IA pendentes dentro da transacao.
 
 ## E5 — handoff, SLA e policies determinísticas
 
@@ -1157,7 +1594,7 @@ e depois `up -d api`. Portas são fixas (api=9091) — não alterar.
 - A aba `Handoff` em `OmnichannelConfigDrawer` apenas configura as policies; o inbox lê handoff/SLA
   pela API autoritativa. Não criar estado booleano paralelo (`ai_active`, `assigned`) no frontend.
 
-## CI-01/CI-07 — cliente por canal e inteligência opcional
+## CI-01/CI-07 — cliente por canal (a inteligência opcional foi removida)
 
 - `messaging.channel_client_bindings` é o ownership histórico do recurso WhatsApp/Instagram.
   `automation_profiles` continua sendo configuração de IA e nunca substitui esse binding.
@@ -1168,24 +1605,8 @@ e depois `up -d api`. Portas são fixas (api=9091) — não alterar.
   exigem `omnichannel.instances.manage`, account do Principal e client do catálogo permissionado.
 - Reassign encerra o intervalo e cria sucessor; não altera histórico. End só é aceito depois de o
   recurso ser desativado. Toda mutação exige reason, idempotency key e optimistic revision.
-- Policy administrável: `channelBindingMode=legacy|shadow|enforced`,
-  `customerIntelligenceMode=off|shadow|on` e
-  `customerIntelligenceFailurePolicy=legacy_fallback|retry_then_handoff|immediate_handoff`.
-  O default é `shadow/off/retry_then_handoff`; `on` exige `customer_data` e
-  `customer_intelligence` habilitados. `enforced` exige todo recurso ativo resolvido.
-- A porta `CustomerIntelligenceBridge` só devolve proposta. Mesmo no modo `on`, este módulo
-  revalida generation/FSM/policy e é o único que cria `OUTBOUND/PENDING` + outbox. Falha técnica
-  nunca vira `no_reply`: conforme a policy, usa o legado, faz retry limitado e depois handoff, ou
-  transfere imediatamente. Shadow executa e audita, mas nunca produz efeito de canal.
-- A aceitação durável preserva `pipelineVersionId` e as referências completas de cada process run
-  (process/config, binding e camadas de prompt, agente, modelo, snapshot e schema). O payload não
-  carrega segredo, prompt efetivo nem mensagem bruta adicional.
-- Candidate claims seguem no outcome apenas como descritores tipados (`ordinal`, `factKey`,
-  `valueType`, confiança, evidências, validade e referências de process run). O valor extraído não
-  é duplicado na outbox nem em `extracted_fields`; Customer Intelligence o reidrata do output
-  cifrado do runtime e sempre o persiste como `candidate/unverified/llm`.
-- Aceitar uma claim no Customer Intelligence não materializa fato e não permite que a IA
-  substitua valor manual ou verificado. O Omnichannel não implementa atalho para essa regra.
+- Policy administrável: `channelBindingMode=legacy|shadow|enforced` (os modos de Customer
+  Intelligence saíram em 2026-12-12). `enforced` exige todo recurso ativo resolvido.
 - Todo inbound novo com snapshot de binding `resolved` cria, na mesma transação da mensagem,
   um evento em `messaging.customer_data_outbox`. O payload é ID-only e deve permanecer sem nome,
   telefone, conteúdo, prompt ou credencial.

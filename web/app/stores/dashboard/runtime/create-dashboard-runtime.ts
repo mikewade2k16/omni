@@ -10,7 +10,7 @@ import {
 
 export function createAppStore(initialState = createEmptyState()) {
   let state = initialState
-  const listeners = new Set()
+  const listeners = new Set<(nextState: typeof state) => void>()
 
   function emitChange() {
     listeners.forEach((listener) => listener(state))

@@ -87,7 +87,8 @@ function selectCredential(event: Event): void {
   const credentialId = (event.target as HTMLSelectElement).value
   const credential = summaryCredentials.value.find((item) => item.id === credentialId)
   draft.value.credentialId = credentialId
-  if (!credential || credential.provider === 'glm') return
+  // Transcricao so existe na OpenAI e no Gemini.
+  if (!credential || (credential.provider !== 'openai' && credential.provider !== 'gemini')) return
   const providerChanged = draft.value.provider !== credential.provider
   draft.value.provider = credential.provider
   if (providerChanged) {
@@ -100,7 +101,8 @@ function selectPrincipalCredential(): void {
   const credential =
     summaryCredentials.value.find((item) => item.provider === 'openai') ||
     summaryCredentials.value[0]
-  if (!credential || credential.provider === 'glm') return
+  // Transcricao so existe na OpenAI e no Gemini.
+  if (!credential || (credential.provider !== 'openai' && credential.provider !== 'gemini')) return
   draft.value.credentialId = credential.id
   draft.value.provider = credential.provider
   draft.value.model = credential.provider === 'openai' ? 'gpt-4.1-mini' : 'gemini-2.5-flash'

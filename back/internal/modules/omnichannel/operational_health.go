@@ -61,7 +61,6 @@ type OperationalHealthView struct {
 	GeneratedAt time.Time                  `json:"generatedAt"`
 	Process     OperationalComponentHealth `json:"process"`
 	Database    OperationalComponentHealth `json:"database"`
-	N8N         OperationalComponentHealth `json:"n8n"`
 	Outbox      OperationalBacklogHealth   `json:"outbox"`
 	AI          OperationalAIHealth        `json:"ai"`
 	Provider    OperationalProviderHealth  `json:"provider"`
@@ -71,13 +70,12 @@ type OperationalHealthView struct {
 }
 
 type OperationalService struct {
-	store         *Store
-	n8nConfigured bool
-	now           func() time.Time
+	store *Store
+	now   func() time.Time
 }
 
-func NewOperationalService(store *Store, n8nConfigured bool) *OperationalService {
-	return &OperationalService{store: store, n8nConfigured: n8nConfigured, now: time.Now}
+func NewOperationalService(store *Store) *OperationalService {
+	return &OperationalService{store: store, now: time.Now}
 }
 
 func (s *OperationalService) Health(ctx context.Context, accountID, userID string) (OperationalHealthView, error) {
@@ -96,11 +94,6 @@ func (s *OperationalService) Health(ctx context.Context, accountID, userID strin
 		Process:     OperationalComponentHealth{Status: "ok", Detail: "api_process_ready"},
 		Database:    OperationalComponentHealth{Status: "ok", Detail: "postgres_ready"},
 		Alerts:      make([]OperationalAlert, 0),
-	}
-	if s.n8nConfigured {
-		view.N8N = OperationalComponentHealth{Status: "configured", Detail: "runtime_probe_not_persisted"}
-	} else {
-		view.N8N = OperationalComponentHealth{Status: "disabled", Detail: "native_executor_or_not_configured"}
 	}
 	if err := s.store.LoadOperationalHealth(ctx, accountID, &view); err != nil {
 		return OperationalHealthView{}, err

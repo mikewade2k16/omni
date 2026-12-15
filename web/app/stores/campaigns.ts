@@ -122,7 +122,7 @@ export const useCampaignsStore = defineStore('campaigns', () => {
         [isAuthenticated, tenantId, storeCount],
         [previousAuthenticated, previousTenantId, previousStoreCount],
       ) => {
-        if (!isAuthenticated || !tenantId || storeCount < 1) {
+        if (!isAuthenticated || !tenantId || Number(storeCount) < 1) {
           clearIntegratedHistory()
           return
         }

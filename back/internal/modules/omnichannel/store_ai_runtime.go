@@ -168,11 +168,15 @@ func (s *Store) ConvTriageContext(ctx context.Context, accountID, convID string)
 // janela da camada 7 do prompt). role: contact (INBOUND) | agent (OUTBOUND). Filtra por account.
 func (s *Store) RecentMessages(ctx context.Context, accountID, convID string, limit int) ([]SimMessage, error) {
 	rows, err := s.pool.Query(ctx, `select id::text, direction,
-		case when media_context='' then content
-			when content='' then media_context
-			else content || E'\n' || media_context end as content
+		case when media_context<>'' and content='' then media_context
+			when media_context<>'' then content || E'\n' || media_context
+			when message_type<>'TEXT' and direction='INBOUND' then
+				case when content='' then media_note else content || E'\n' || media_note end
+			else content end as content
 		from (
-		select message.id, message.direction, message.content, message.created_at,
+		select message.id, message.direction, message.content, message.created_at, message.message_type,
+			'[' || case message.message_type when 'AUDIO' then 'Áudio' when 'IMAGE' then 'Imagem'
+				when 'VIDEO' then 'Vídeo' else 'Arquivo' end || ' recebido, sem leitura disponível]' as media_note,
 			coalesce((select string_agg(
 				case analysis.analysis_kind
 					when 'transcription' then '[Áudio transcrito]: ' || coalesce(analysis.result_text,'')

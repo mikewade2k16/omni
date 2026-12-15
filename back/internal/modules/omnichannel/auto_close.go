@@ -57,14 +57,13 @@ type AutoCloseDecisionView struct {
 }
 
 type AutoCloseRequest struct {
-	Proposal               AutoCloseProposal
-	AIRunID                string
-	IdempotencyKey         string
-	CapturedGeneration     int64
-	PreserveAIMessageID    string
-	FinalReply             string
-	ReplyIdempotencyKey    string
-	IntelligenceAcceptance *CustomerIntelligenceAcceptedOutcome
+	Proposal            AutoCloseProposal
+	AIRunID             string
+	IdempotencyKey      string
+	CapturedGeneration  int64
+	PreserveAIMessageID string
+	FinalReply          string
+	ReplyIdempotencyKey string
 }
 
 type autoCloseLockedContext struct {

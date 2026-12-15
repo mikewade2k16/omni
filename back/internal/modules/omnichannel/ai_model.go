@@ -82,6 +82,8 @@ type versionRow struct {
 	OutputSchema         json.RawMessage
 	MediaConfig          json.RawMessage
 	FunnelConfig         json.RawMessage
+	PromptSituations     json.RawMessage
+	Playbook             json.RawMessage
 	SchemaVersion        string
 	DebounceMS           int
 	MaxContextMessages   int
@@ -89,10 +91,12 @@ type versionRow struct {
 	MinConfidence        float64
 	HandoffOnError       bool
 	HandoffOnLimit       bool
-	WorkflowContract     string
-	PublishedAt          *time.Time
-	PublishedBy          string
-	CreatedAt            time.Time
+	// WorkflowContract e legado do executor n8n (removido em 2026-12-12); a coluna
+	// workflow_contract_version continua, mas o cerebro Go nao a usa.
+	WorkflowContract string
+	PublishedAt      *time.Time
+	PublishedBy      string
+	CreatedAt        time.Time
 }
 
 // ============================================================================
@@ -126,6 +130,8 @@ type AIAgentVersionView struct {
 	OutputSchema         json.RawMessage `json:"outputSchema"`
 	MediaConfig          json.RawMessage `json:"mediaConfig"`
 	FunnelConfig         json.RawMessage `json:"funnelConfig"`
+	PromptSituations     json.RawMessage `json:"promptSituations"`
+	Playbook             json.RawMessage `json:"playbook"`
 	SchemaVersion        string          `json:"schemaVersion"`
 	DebounceMS           int             `json:"debounceMs"`
 	MaxContextMessages   int             `json:"maxContextMessages"`
@@ -202,6 +208,8 @@ type AIVersionInput struct {
 	OutputSchema         json.RawMessage `json:"outputSchema"`
 	MediaConfig          json.RawMessage `json:"mediaConfig"`
 	FunnelConfig         json.RawMessage `json:"funnelConfig"`
+	PromptSituations     json.RawMessage `json:"promptSituations"`
+	Playbook             json.RawMessage `json:"playbook"`
 	SchemaVersion        string          `json:"schemaVersion"`
 	DebounceMS           int             `json:"debounceMs"`
 	MaxContextMessages   int             `json:"maxContextMessages"`
@@ -306,6 +314,9 @@ type TriageInput struct {
 	// ForceReply is set only by the authenticated operator action. It bypasses
 	// configurable conversational limits for one reply, never technical gates.
 	ForceReply bool
+	// Silence > 0 vem so do job de retomada (ai_nudge_job.go): a pessoa ficou esse tanto de
+	// segundos sem responder a ultima mensagem da IA.
+	Silence int
 }
 
 // TriageOutput e a SUGESTAO da IA (entrada do motor deterministico da F8). Nenhum caminho
@@ -326,6 +337,15 @@ type TriageOutput struct {
 	HandoffReason       string
 	HandoffSummary      string
 	ReplyDraft          string
+	// ReplyParts sao as mensagens curtas do livro de regras, enviadas em sequencia
+	// (ReplyDraft = as partes juntas). Vazio = uma mensagem so, ReplyDraft.
+	ReplyParts []string
+	// ReplyMedia: fotos/fichas de produto que vao depois das mensagens (livro de regras).
+	ReplyMedia []CatalogMediaRef
+	// SilenceAfter > 0: o livro pede para esperar esse tanto de segundos pela pessoa e, sem
+	// resposta, chamar a IA para decidir uma retomada (ate SilenceMaxNudges seguidas).
+	SilenceAfter     int
+	SilenceMaxNudges int
 	// Funnel e a proposta de etapa/campos ja filtrada pelo funil do treinamento (nil sem funil).
 	Funnel *FunnelProposal
 }

@@ -2,6 +2,36 @@
 
 Front do modulo **omnichannel** (inbox de atendimento WhatsApp). Rota `/omnichannel`.
 
+### Cérebro e Situações (2026-12-12)
+
+- Aba **Cérebro** (`?view=cerebro`, `brain/OmniBrainBoard.vue`): fluxograma do que o Go faz com
+  cada mensagem, lido de `GET /v1/omnichannel/brain` (`domain/omnichannel/brain.ts`). O mapa vem
+  do back (`brain_map_nodes.go`); o front não desenha passos próprios. Toggles "Status da conta"
+  (status vivo do agente escolhido) e "Apresentação" (esconde código e atenções técnicas, para
+  mostrar a clientes). Prop `highlight` esmaece os outros nós: gancho do passo 5 (caminho de uma
+  conversa real a partir de `ai_runs`). Permissões iguais às do back (`BRAIN_PERMISSIONS`).
+- **Situações** (`config/ConfigAiAgentSituations.vue`, dentro da versão do agente): blocos
+  "quando X, faça Y". `domain/omnichannel/prompt-situations.ts` espelha a validação Go; chave de
+  situação publicada fica fixa, a de rascunho segue o nome.
+
+### Livro de regras e catálogos (cérebro híbrido, 2026-12-14)
+
+- **Livro de regras** (`config/ConfigAiAgentPlaybook.vue` + `ConfigAiAgentPlaybookActions.vue`,
+  dentro da versão do agente): cria a partir do padrão do back (`GET /v1/omnichannel/playbook/default`),
+  liga/desliga, catálogo, limites, desconto, fechamento, ordem das regras ("Etapa da venda" sempre
+  por último), pontos da temperatura e faixas, comportamentos e ações (nível 0/1/2 + instrução ou
+  texto pronto). Salva junto com a versão no campo `playbook` (`null` no form = `{}` = cérebro
+  clássico). `domain/omnichannel/playbook.ts` tem tipos, rótulos, `playbookProblem` e o I/O.
+- **Testar o livro** (`ConfigAiAgentPlaybookSimulator.vue`): conversa digitada como cliente; usa o
+  livro do formulário mesmo sem salvar e a chave/modelo da versão em edição; a ficha do lead vai e
+  volta a cada turno; mostra o rastro (leitura, catálogo, regra → ação, pergunta, nível, conferência).
+  Não envia nada no WhatsApp.
+- **Aba Catálogos** (`config/ConfigCatalogSources.vue`, no drawer de configurações): fontes
+  `static` (JSON colado ou importado) ou `http` (API do cliente com mapa de campos; segredo só de
+  escrita), botão de testar busca. Catálogos fake em `docs/omnichannel/catalogos-teste/`.
+- `ConfigAiAgentVersions.vue` passou de 500 linhas (510): próximo ajuste nele deve extrair a lista de
+  versões para um componente.
+
 ### Realtime por usuário (implementado em 2026-12-09)
 
 O socket entrega `omnichannel.message`/`omnichannel.conversation` com os DTOs do REST, já filtrados
@@ -35,6 +65,50 @@ barra lateral: recentes por `sort=ownOutbound` (último envio próprio), lista g
 busca do servidor com atraso de 250 ms. `forward-targets.ts` monta as seções: recentes só com
 `lastOwnOutboundAt`; grupos e contatos por última atividade.
 
+Perfil da loja (2026-12-15): `ConfigCatalogStoreFields.vue` aparece no formulário da aba Catálogos
+e é salvo junto do catálogo (`store`). O simulador passo a passo do livro
+(`ConfigAiAgentPlaybookSimulator.vue`, na versão do agente) mostra o caminho do turno no formato do
+redesenho de 2026-12-15: o que a IA entendeu, as consultas que ela fez, a decisão dela e as regras
+que o sistema recusou (quando ela decidiu de novo).
+
+### Ajustes de 2026-12-15 (conversa, mídia e funil em tempo real)
+
+- `simulator/SimulatorMessageBubble.vue`: bolha com foto, áudio, vídeo e arquivo; a mídia vem do
+  endpoint autenticado do Inbox (`fetchSimulatorMedia`). A página ganhou o clipe de anexo (o texto
+  digitado vai como legenda) e passou a usar a bolha.
+- `config/ConfigAiAgentPlaybookConversation.vue`: temperamento, quando falar de preço, responder e
+  esperar (segundos e retomadas) e os textos "Como escrever no WhatsApp" e "Como descobrir dados".
+  Texto igual ao padrão fica vazio no livro; "Voltar ao texto padrão" limpa.
+- `composables/omnichannel/useOmnichannelPulse.ts`: o socket do inbox avisa cada evento; o quadro
+  do funil relê em silêncio (1,2 s de espera). Sem socket novo.
+- `simulator/SimulatorRecorder.vue`: botão de microfone (MediaRecorder): grava, mostra o tempo,
+  envia ou descarta; arquivo ogg/webm (opus), até 5 min. A página manda pelo mesmo `sendMedia`
+  do clipe.
+- O bloco Conversa ganhou mensagens por resposta, caracteres por mensagem, chamar pelo nome e
+  foto do produto (`length`, `nameUse`, `photoMode`; o backend garante os limites) e a espera
+  depois de foto sem texto (`mediaWaitSeconds`) e fotos/fichas por resposta (`maxAttachments`).
+
+### Página do Simulador (2026-12-15, refeita no mesmo dia)
+
+`/omnichannel?view=simulador` (aba **Simulador** em `OmnichannelModuleTabs`, permissão
+`omnichannel.agents.manage`). É o **celular dos clientes de teste**: a pessoa age só como cliente e
+o lado da loja é o Inbox e o Funil de sempre, que **não mudaram**. Componentes
+`simulator/OmniPlaybookSimulatorPage.vue` (conversa) e `simulator/SimulatorChatList.vue` (lista,
+"Novo atendimento", "Limpar testes"); I/O em `domain/omnichannel/simulator.ts`.
+
+- Cada mensagem vai para `POST /v1/omnichannel/simulator/channels/{id}/messages` e entra pelo
+  atendimento real (número de provider mock): IA, card no funil, handoff e Inbox de verdade. Nada
+  vai ao WhatsApp.
+- "Novo atendimento" não pede nome nem telefone, e o servidor não inventa número: o cliente de
+  teste é um lead sem telefone (como um de Instagram) e o atendente descobre o nome e pede o número. Dá para alternar entre os clientes na lista.
+- A página consulta conversas e mensagens a cada 2 s enquanto está aberta (para quando sai da aba).
+- "Limpar testes" apaga conversas, contatos e cards criados no número de teste (confirmação antes).
+- Sem número de teste na conta, aparece um aviso. A configuração (agente, versão, chave, modelo,
+  livro, catálogo e funil) é a do omnichannel: o número de teste está ligado a um cliente e a um
+  agente pelo perfil de automação, como um número real.
+- A primeira versão da página (2026-12-15) reaproveitava o simulador passo a passo sem criar
+  conversa; o usuário pediu o atendimento inteiro real, então ela foi trocada por esta.
+
 ## Regras de comportamento do inbox (2026-12-09) — cobertas por testes
 
 - **Evento de mensagem nunca derruba a tela.** `message_changed` (resposta, ACK, reacao, apagar)
@@ -67,8 +141,8 @@ sem bootstrap de outra conexão. Nova conexão envia `provider=evolution` e nome
 não inclui `instanceId`. Automação WAHA não é alterada por esse fluxo.
 
 O inbox agora atende a arquitetura hibrida descrita em
-`docs/omnichannel/PLANO_TECNICO_EVOLUCAO.md`: Go/PostgreSQL sao autoritativos; n8n apenas
-orquestra a inteligencia e nunca envia ao canal. Para editar este front, usar as skills
+`docs/omnichannel/PLANO_TECNICO_EVOLUCAO.md`: Go/PostgreSQL sao autoritativos e, desde
+2026-12-12, o cérebro roda inteiro no Go (sem n8n). Para editar este front, usar as skills
 Codex `$principios-engenharia` e `$omnichannel-hibrido` e ler tambem o AGENT do backend.
 
 O backend ja existe e cobre leitura, envio/outbox, realtime, acoes, configuracao, filas,

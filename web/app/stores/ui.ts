@@ -3,10 +3,33 @@ import { defineStore } from 'pinia'
 
 let toastSequence = 0
 let dialogSequence = 0
-let dialogResolver = null
+// Resultado de alert/confirm/prompt: confirmed=false quando o usuario cancela/fecha.
+export interface UiDialogResult {
+  confirmed: boolean
+  value: string
+}
+
+export type UiDialogOptions =
+  | string
+  | {
+      title?: string
+      message?: string
+      confirmLabel?: string
+      cancelLabel?: string
+      inputLabel?: string
+      inputPlaceholder?: string
+      initialValue?: string
+      required?: boolean
+      // Acao destrutiva: botao de confirmar em vermelho.
+      danger?: boolean
+    }
+
+type UiDialogKind = 'alert' | 'confirm' | 'prompt' | 'error'
+
+let dialogResolver: ((result: UiDialogResult) => void) | null = null
 const toastTimers = new Map()
 
-function normalizeDialogOptions(options, kind) {
+function normalizeDialogOptions(options: UiDialogOptions, kind: UiDialogKind) {
   if (typeof options === 'string') {
     return {
       kind,
@@ -18,6 +41,7 @@ function normalizeDialogOptions(options, kind) {
       inputPlaceholder: '',
       initialValue: '',
       required: false,
+      danger: false,
     }
   }
 
@@ -33,6 +57,7 @@ function normalizeDialogOptions(options, kind) {
     inputPlaceholder: options?.inputPlaceholder || '',
     initialValue: String(options?.initialValue || ''),
     required: Boolean(options?.required),
+    danger: Boolean(options?.danger),
   }
 }
 
@@ -77,7 +102,7 @@ export const useUiStore = defineStore('ui', () => {
     return toastId
   }
 
-  function openDialog(options, kind) {
+  function openDialog(options: UiDialogOptions, kind: UiDialogKind): Promise<UiDialogResult> {
     if (import.meta.server) {
       return Promise.resolve({ confirmed: false, value: '' })
     }
@@ -92,12 +117,12 @@ export const useUiStore = defineStore('ui', () => {
       ...normalizeDialogOptions(options, kind),
     }
 
-    return new Promise((resolve) => {
+    return new Promise<UiDialogResult>((resolve) => {
       dialogResolver = resolve
     })
   }
 
-  function resolveDialog(payload) {
+  function resolveDialog(payload: UiDialogResult) {
     const resolver = dialogResolver
     dialogResolver = null
     dialog.value = null
@@ -121,13 +146,13 @@ export const useUiStore = defineStore('ui', () => {
     info(message, title = 'Informacao') {
       return notify({ type: 'info', title, message })
     },
-    alert(options) {
+    alert(options: UiDialogOptions) {
       return openDialog(options, 'alert')
     },
-    confirm(options) {
+    confirm(options: UiDialogOptions) {
       return openDialog(options, 'confirm')
     },
-    prompt(options) {
+    prompt(options: UiDialogOptions) {
       return openDialog(options, 'prompt')
     },
     submitDialog(value = '') {

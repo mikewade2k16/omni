@@ -130,8 +130,8 @@ describe('useCardapioStore', () => {
     expect(path).toContain('perPage=20')
 
     fetchMock.mockResolvedValueOnce({ orders: [], total: 0 })
-    await store.loadOrders('r1', { status: 'pending' })
-    expect(fetchMock.mock.calls.at(-1)![0]).toContain('status=pending')
+    await store.loadOrders('r1', { status: 'recebido' })
+    expect(fetchMock.mock.calls.at(-1)![0]).toContain('status=recebido')
   })
 
   it('records the error message on loadOrders failure without throwing', async () => {

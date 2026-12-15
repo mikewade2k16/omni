@@ -1,3 +1,4 @@
+import type { OmniInstanceCapabilities } from '~/domain/omnichannel/instance-access-types'
 export type UserRole = 'ADMIN' | 'SUPERVISOR' | 'AGENT' | 'VIEWER'
 
 export interface AuthUser {
@@ -54,6 +55,8 @@ export interface WhatsAppInstanceRecord {
   isActive: boolean
   hasEvolutionApiKey?: boolean
   assignedUserIds: string[]
+  // O que o usuario logado pode fazer neste numero (vem do Go por usuario).
+  myCapabilities?: OmniInstanceCapabilities
   createdAt?: string
   updatedAt?: string
 }

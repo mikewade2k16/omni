@@ -52,10 +52,15 @@ type mockWebhookPayload struct {
 	Instance  string `json:"instance"`
 	MessageID string `json:"messageId"`
 	Phone     string `json:"phone"`
+	// ContactID identifica o contato sem telefone (simulador de clientes: lead de Instagram,
+	// site...). Vazio = o telefone e a identidade.
+	ContactID string `json:"contactId"`
 	Name      string `json:"name"`
 	Type      string `json:"type"`
 	Content   string `json:"content"`
 	MediaURL  string `json:"mediaUrl"`
+	MimeType  string `json:"mimeType"`
+	FileName  string `json:"fileName"`
 	Timestamp int64  `json:"timestamp"` // unix seconds do "provider"; 0 => now
 }
 
@@ -100,12 +105,14 @@ func (p *Provider) ParseWebhook(_ context.Context, _ http.Header, body []byte) (
 		Message: &channel.InboundMessage{
 			ExternalMessageID: messageID,
 			Channel:           "WHATSAPP",
-			ContactExternalID: strings.TrimSpace(in.Phone),
+			ContactExternalID: firstNonBlank(in.ContactID, in.Phone),
 			ContactPhone:      strings.TrimSpace(in.Phone),
 			ContactName:       strings.TrimSpace(in.Name),
 			MessageType:       msgType,
 			Content:           in.Content,
 			MediaURL:          strings.TrimSpace(in.MediaURL),
+			MediaMimeType:     strings.TrimSpace(in.MimeType),
+			MediaFileName:     strings.TrimSpace(in.FileName),
 		},
 	}}, nil
 }
@@ -119,9 +126,18 @@ func (p *Provider) SendMessage(_ context.Context, _ channel.Credentials, out cha
 	return channel.SendResult{ExternalMessageID: "mock-" + id, Status: "SENT"}, nil
 }
 
-// DownloadMedia nao e suportado pelo mock (nao ha midia real). Erro claro, sem body.
-func (p *Provider) DownloadMedia(_ context.Context, _ channel.Credentials, _ channel.MediaRef) (io.ReadCloser, channel.MediaMeta, error) {
-	return nil, channel.MediaMeta{}, errors.New("mock: download de midia nao suportado")
+// DownloadMedia so entende a midia do simulador de clientes: "sim-media://<token>", um arquivo
+// que o proprio servidor deixou na pasta de espera (SimulatorMediaDir). Qualquer outra URL e
+// recusada (o mock nunca baixa da rede). O arquivo sai da pasta depois de lido.
+func (p *Provider) DownloadMedia(_ context.Context, _ channel.Credentials, ref channel.MediaRef) (io.ReadCloser, channel.MediaMeta, error) {
+	token, ok := strings.CutPrefix(strings.TrimSpace(ref.MediaURL), SimulatorMediaScheme)
+	if !ok {
+		token, ok = strings.CutPrefix(strings.TrimSpace(ref.ExternalMessageID), SimulatorMessagePrefix)
+	}
+	if !ok || !simulatorTokenPattern.MatchString(token) {
+		return nil, channel.MediaMeta{}, errors.New("mock: download de midia nao suportado")
+	}
+	return openSimulatorMedia(token)
 }
 
 // SendReaction e no-op bem-sucedido: o mock "reage" sem rede (permite testar a acao da F7 sem
@@ -178,4 +194,13 @@ func fakeNumber(instanceName string) string {
 	h := fnv.New32a()
 	_, _ = h.Write([]byte(instanceName))
 	return fmt.Sprintf("5500%09d", h.Sum32()%1000000000)
+}
+
+func firstNonBlank(values ...string) string {
+	for _, v := range values {
+		if v = strings.TrimSpace(v); v != "" {
+			return v
+		}
+	}
+	return ""
 }

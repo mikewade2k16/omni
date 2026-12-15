@@ -9,6 +9,7 @@ import OmniFunnelSetupModal from '~/components/omnichannel/funnel/OmniFunnelSetu
 import OmniFunnelStats from '~/components/omnichannel/funnel/OmniFunnelStats.vue'
 import OmniLeadCardModal from '~/components/omnichannel/funnel/OmniLeadCardModal.vue'
 import { useFunnelSetup } from '~/composables/omnichannel/useFunnelSetup'
+import { useOmnichannelPulse } from '~/composables/omnichannel/useOmnichannelPulse'
 import { useAuthStore } from '~/stores/auth'
 import { useUiStore } from '~/stores/ui'
 import { createApiRequest, getApiErrorMessage } from '~/utils/api-client'
@@ -56,6 +57,8 @@ const openCardId = ref<string | null>(null)
 const dragging = ref<LeadCard | null>(null)
 const dropTarget = ref('')
 let poll: ReturnType<typeof setInterval> | null = null
+let pulseTimer: ReturnType<typeof setTimeout> | null = null
+const pulse = useOmnichannelPulse()
 
 const setup = useFunnelSetup(async () => {
   await loadFunnels()
@@ -201,6 +204,14 @@ watch(
     void reloadAll()
   },
 )
+// Tempo real: cada evento do socket do inbox (mensagem da IA, nome aprendido, card movido)
+// relê o quadro em silencio, juntando rajadas. O poll de 30 s fica como rede de seguranca.
+watch(pulse, () => {
+  if (pulseTimer) clearTimeout(pulseTimer)
+  pulseTimer = setTimeout(() => {
+    if (props.active && !dragging.value && !openCardId.value) void loadBoard(true)
+  }, 1200)
+})
 onMounted(() => {
   void reloadAll()
   poll = setInterval(() => {
@@ -216,6 +227,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   if (poll) clearInterval(poll)
+  if (pulseTimer) clearTimeout(pulseTimer)
   if (searchTimer) clearTimeout(searchTimer)
 })
 </script>

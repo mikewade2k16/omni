@@ -6,9 +6,10 @@ import RankingDetailsDrawer from '~/components/ranking/RankingDetailsDrawer.vue'
 import RankingFilters from '~/components/ranking/RankingFilters.vue'
 import RankingLeaderboardCard from '~/components/ranking/RankingLeaderboardCard.vue'
 import RankingPodium from '~/components/ranking/RankingPodium.vue'
+import type { RankingDrawerAlert, RankingDrawerRow, RankingMetricKey } from '~/domain/ranking/types'
 
 const FILTER_ALL = 'all'
-const METRIC_OPTIONS = [
+const METRIC_OPTIONS: Array<{ value: RankingMetricKey; label: string }> = [
   { value: 'score360', label: 'Score 360' },
   { value: 'soldValue', label: 'Valor vendido' },
   { value: 'conversionRate', label: 'Conversao' },
@@ -45,14 +46,14 @@ const emit = defineEmits<{
 }>()
 
 const drawer = useRankingDetailsDrawer()
-const metric = ref('score360')
+const metric = ref<RankingMetricKey>('score360')
 const searchTerm = ref('')
 const storeFilter = ref(FILTER_ALL)
 
 const reportData = computed(() => props.report as Record<string, unknown> | null | undefined)
 const monthlyRows = computed(() => (reportData.value?.monthlyRows as unknown[]) || [])
 const dailyRows = computed(() => (reportData.value?.dailyRows as unknown[]) || [])
-const alerts = computed(() => (reportData.value?.alerts as unknown[]) || [])
+const alerts = computed(() => (reportData.value?.alerts as RankingDrawerAlert[]) || [])
 
 const { enrichedMonthly, monthlyStoreRows, variationFor, storeVariationFor } = useRankingData(
   monthlyRows,
@@ -136,8 +137,8 @@ function buildPodiumRows(
   }))
 }
 
-function buildLeaderboardRows(
-  rows: Array<Record<string, unknown>>,
+function buildLeaderboardRows<T extends Record<string, unknown>>(
+  rows: T[],
   subtitleFn: ((r: Record<string, unknown>) => string) | null = null,
   isStore = false,
 ) {
@@ -205,7 +206,8 @@ const selectedDrawerRow = computed(() => {
   const key = drawer.currentRowKey.value
   if (!key) return null
   return (
-    (filteredConsultantRows.value.find((r) => r.rowKey === key) as Record<string, unknown>) || null
+    (filteredConsultantRows.value.find((r) => r.rowKey === key) as RankingDrawerRow | undefined) ||
+    null
   )
 })
 
@@ -216,7 +218,7 @@ const maxPa = computed(() =>
   Math.max(...filteredConsultantRows.value.map((r) => Number(r.paScore || 0)), 0.01),
 )
 const selectedLegacyRows = computed(
-  () => sortRows(filteredConsultantRows.value, metric.value) as Array<Record<string, unknown>>,
+  () => sortRows(filteredConsultantRows.value, metric.value) as RankingDrawerRow[],
 )
 const currentMetricLabel = computed(
   () => METRIC_OPTIONS.find((o) => o.value === metric.value)?.label || 'Score 360',
@@ -275,7 +277,7 @@ function noop() {}
         @update:date-to="emit('update:dateTo', $event)"
         @update:search-term="searchTerm = $event"
         @update:store-filter="storeFilter = $event"
-        @update:metric="metric = $event"
+        @update:metric="metric = $event as RankingMetricKey"
         @apply-period="emit('applyPeriod')"
         @set-current-month="emit('setCurrentMonth')"
         @set-previous-month="emit('setPreviousMonth')"

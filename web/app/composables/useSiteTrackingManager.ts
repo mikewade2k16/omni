@@ -11,7 +11,8 @@ function normalizeNullableNumber(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
-function normalizeTrackingEvent(raw: Record<string, unknown>): SiteTrackingEventItem {
+function normalizeTrackingEvent(input: unknown): SiteTrackingEventItem {
+  const raw = (input || {}) as Record<string, unknown>
   return {
     id: normalizeText(raw.id),
     accountId: normalizeText(raw.accountId),
@@ -102,7 +103,7 @@ export function useSiteTrackingManager() {
       })
       const payload = response as Partial<SiteTrackingEventsListResponse>
       events.value = Array.isArray(payload.events)
-        ? payload.events.map((item) => normalizeTrackingEvent(item as Record<string, unknown>))
+        ? payload.events.map((item) => normalizeTrackingEvent(item))
         : []
       total.value = Number(payload.total ?? events.value.length) || 0
       page.value = Number(payload.page ?? page.value) || 1

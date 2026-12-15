@@ -12,12 +12,7 @@ export function useCustomerProfile(relationshipId: MaybeRefOrGetter<string>) {
   async function refresh(): Promise<void> {
     const id = normalizedRelationshipId.value
     if (!id || !access.clientScopeReady.value) return
-    await Promise.all([
-      access.canViewSubjects.value ? store.loadDeterministicProfile(id) : Promise.resolve(),
-      access.canViewIntelligenceProfile.value
-        ? store.loadIntelligenceProfile(id)
-        : Promise.resolve(),
-    ])
+    if (access.canViewSubjects.value) await store.loadDeterministicProfile(id)
   }
 
   watch(
@@ -25,7 +20,6 @@ export function useCustomerProfile(relationshipId: MaybeRefOrGetter<string>) {
       normalizedRelationshipId,
       () => access.clientScopeReady.value,
       () => access.canViewSubjects.value,
-      () => access.canViewIntelligenceProfile.value,
     ],
     ([id, scopeReady]) => {
       if (id && scopeReady) void refresh()

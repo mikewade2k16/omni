@@ -63,13 +63,7 @@ export interface CalendarChatStoredMessage {
 
 export type CalendarChatProposalStatus = 'none' | 'pending' | 'accepted' | 'rejected'
 export type CalendarChatProposalExecutionStatus =
-  | 'pending'
-  | 'executing'
-  | 'succeeded'
-  | 'failed'
-  | 'unknown'
-  | 'rejected'
-  | 'unavailable'
+  'pending' | 'executing' | 'succeeded' | 'failed' | 'unknown' | 'rejected' | 'unavailable'
 // action reservado p/ CRUD futuro (create|update|delete); hoje o front so executa 'create'.
 export type CalendarChatProposalAction = 'create' | 'update' | 'delete'
 
@@ -77,12 +71,7 @@ export type CalendarChatProposalAction = 'create' | 'update' | 'delete'
 // e item do checklist de uma task. `taskItem` continua sujeito ao mesmo cartao de
 // confirmacao: a IA nunca altera a task diretamente.
 export type CalendarChatProposalKind =
-  | 'event'
-  | 'task'
-  | 'taskItem'
-  | 'note'
-  | 'clientProfile'
-  | 'metaAction'
+  'event' | 'task' | 'taskItem' | 'note' | 'clientProfile' | 'metaAction'
 
 export type CalendarChatMetaActionKind =
   | 'create_campaign'
@@ -93,13 +82,7 @@ export type CalendarChatMetaActionKind =
   | 'promote_instagram_post'
 
 export type CalendarChatMetaActionStatus =
-  | 'pending'
-  | 'executing'
-  | 'succeeded'
-  | 'failed'
-  | 'unknown'
-  | 'cancelled'
-  | 'expired'
+  'pending' | 'executing' | 'succeeded' | 'failed' | 'unknown' | 'cancelled' | 'expired'
 
 export interface CalendarChatMetaBudget {
   type: 'daily' | 'lifetime'
@@ -137,12 +120,7 @@ export interface CalendarChatMetaAction {
 }
 
 export type CalendarChatTaskItemStatus =
-  | 'captured'
-  | 'editing'
-  | 'approval'
-  | 'approved'
-  | 'scheduled'
-  | 'posted'
+  'captured' | 'editing' | 'approval' | 'approved' | 'scheduled' | 'posted'
 
 /** Sub-objeto da proposta de item do checklist (kind=taskItem). */
 export interface CalendarChatProposalTaskItem {
@@ -437,7 +415,7 @@ function normalizeMetaAction(value: unknown): CalendarChatMetaAction | null {
     typeof budgetAmount === 'number' &&
     Number.isFinite(budgetAmount) &&
     budgetAmount > 0
-      ? { type: budgetType, amount: budgetAmount }
+      ? { type: budgetType as 'daily' | 'lifetime', amount: budgetAmount }
       : undefined
   return {
     action,

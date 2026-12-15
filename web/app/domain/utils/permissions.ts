@@ -130,12 +130,10 @@ export const WORKSPACE_ACCESS_DEFINITIONS = [
   },
   {
     id: 'customer_intelligence',
-    label: 'Inteligencia de clientes',
-    description:
-      'Perfis, fontes, prompts e segmentos de clientes conforme modulos e permissoes efetivas.',
-    // O workspace agrega duas autoridades independentes. O acesso fino e
-    // resolvido pelos prefixos customer_data.* e customer_intelligence.*; cada
-    // pagina/acao continua gateada pelo modulo owner e pelo backend.
+    label: 'Dados de clientes',
+    description: 'Perfis, interacoes e segmentos de clientes conforme permissoes efetivas.',
+    // O acesso fino e resolvido pelo prefixo customer_data.*; cada pagina/acao
+    // continua gateada pelo modulo owner e pelo backend.
     viewPermission: '',
     editPermission: '',
   },
@@ -575,7 +573,7 @@ const MODULE_WORKSPACE_PERMISSION_PREFIXES: Record<string, readonly string[]> = 
   // Um unico workspace visual compoe Customer Data deterministico e Customer
   // Intelligence opcional. Qualquer permissao efetiva de um dos modulos libera
   // apenas a casca; abas e requests possuem gates mais estritos.
-  customer_intelligence: ['customer_data.', 'customer_intelligence.'],
+  customer_intelligence: ['customer_data.'],
 }
 
 function hasModuleWorkspacePermission(workspaceId, permissionKeys = []) {

@@ -44,22 +44,9 @@ func (s *ChannelClientBindingService) UpdatePolicy(
 		return ChannelClientBindingPolicyView{}, err
 	}
 	in.ChannelBindingMode = strings.ToLower(strings.TrimSpace(in.ChannelBindingMode))
-	in.CustomerIntelligenceMode = strings.ToLower(strings.TrimSpace(in.CustomerIntelligenceMode))
-	in.CustomerIntelligenceFailurePolicy = strings.ToLower(
-		strings.TrimSpace(in.CustomerIntelligenceFailurePolicy),
-	)
-	if in.CustomerIntelligenceFailurePolicy == "" {
-		in.CustomerIntelligenceFailurePolicy = "retry_then_handoff"
-	}
 	if (in.ChannelBindingMode != "legacy" &&
 		in.ChannelBindingMode != "shadow" &&
 		in.ChannelBindingMode != "enforced") ||
-		(in.CustomerIntelligenceMode != "off" &&
-			in.CustomerIntelligenceMode != "shadow" &&
-			in.CustomerIntelligenceMode != "on") ||
-		(in.CustomerIntelligenceFailurePolicy != "legacy_fallback" &&
-			in.CustomerIntelligenceFailurePolicy != "retry_then_handoff" &&
-			in.CustomerIntelligenceFailurePolicy != "immediate_handoff") ||
 		in.ExpectedRevision < 1 {
 		return ChannelClientBindingPolicyView{}, ErrValidation
 	}

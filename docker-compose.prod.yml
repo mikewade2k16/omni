@@ -98,10 +98,6 @@ services:
       ATTENDANCE_TRANSCRIPTION_TIMEOUT: ${ATTENDANCE_TRANSCRIPTION_TIMEOUT:-10m}
       ATTENDANCE_ANALYSIS_WEBHOOK_URL: ${ATTENDANCE_ANALYSIS_WEBHOOK_URL:-}
       ATTENDANCE_ANALYSIS_TIMEOUT: ${ATTENDANCE_ANALYSIS_TIMEOUT:-20m}
-      OMNI_AI_EXECUTOR: ${OMNI_AI_EXECUTOR:-native}
-      OMNI_N8N_BRAIN_WEBHOOK_URL: ${OMNI_N8N_BRAIN_WEBHOOK_URL:-}
-      OMNI_N8N_MEDIA_WEBHOOK_URL: ${OMNI_N8N_MEDIA_WEBHOOK_URL:-}
-      OMNI_N8N_INTERNAL_TOKEN: ${OMNI_N8N_INTERNAL_TOKEN:-}
       OMNI_INTERNAL_API_BASE_URL: ${OMNI_INTERNAL_API_BASE_URL:-http://api:8080}
       # Evolution do atendimento omnichannel. A credencial por instancia cifrada
       # no PostgreSQL vence este fallback de ambiente.
@@ -246,6 +242,8 @@ services:
       OBS_AGENT_INTERVAL: ${OBS_AGENT_INTERVAL:-30s}
       OBS_AGENT_HOST: ${OBS_AGENT_HOST:-}
       OBS_AGENT_DISK_PATHS: /host=/
+      # Le o compose de cada container (label do Compose) para acusar imagem defasada.
+      OBS_AGENT_HOST_ROOT: /host
       # Dominios publicos do Caddy cujo certificado o agente confere a cada 6 h.
       OBS_AGENT_TLS_HOSTS: ${OBS_AGENT_TLS_HOSTS:-omni.crowvisuals.com.br,mostarda.crowvisuals.com.br,bari.crowvisuals.com.br,cardapio.crowvisuals.com.br,aperolajoias.thecrow.com.br}
     volumes:
@@ -425,10 +423,6 @@ services:
       # Sem isso o n8n bloqueia e da "access to env vars denied". Espelha o dev.
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
       AUTOMATION_RUNTIME_TOKEN: ${AUTOMATION_RUNTIME_TOKEN}
-      # Omnichannel Brain: token interno e endpoint do gateway Go; nenhuma chave de provider.
-      OMNI_N8N_INTERNAL_TOKEN: ${OMNI_N8N_INTERNAL_TOKEN:-}
-      OMNI_LLM_GATEWAY_URL: ${OMNI_LLM_GATEWAY_URL:-http://api:8080/v1/runtime/omnichannel/llm-gateway}
-      OMNI_MEDIA_GATEWAY_URL: ${OMNI_MEDIA_GATEWAY_URL:-http://api:8080/v1/runtime/omnichannel/media}
     volumes:
       - automation_n8n_data:/home/node/.n8n
     ports:

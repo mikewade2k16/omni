@@ -28,6 +28,9 @@ const product: Product = {
   rating: null,
   reviewCount: 0,
   soldCount: 0,
+  // O formulario traz variacoes como rascunho; o produto salvo nao tem nenhuma aqui.
+  variations: [],
+  addons: [],
   createdAt: '2026-11-03T12:00:00Z',
   updatedAt: '2026-11-03T12:00:00Z',
 }

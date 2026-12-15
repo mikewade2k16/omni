@@ -45,6 +45,9 @@ func (s *Store) AlertMetrics(ctx context.Context, now time.Time) (alertMetrics, 
 	if m.TLS, m.TLSErrorSince, err = s.latestTLS(ctx, now); err != nil {
 		return m, err
 	}
+	if m.Infra, err = s.latestInfra(ctx, now); err != nil {
+		return m, err
+	}
 	if err = s.pool.QueryRow(quiet(ctx), `
 		select count(*) from obs.frontend_events where kind = 'js_error' and occurred_at >= $1`,
 		now.Add(-15*time.Minute)).Scan(&m.FrontendJSErr15); err != nil {

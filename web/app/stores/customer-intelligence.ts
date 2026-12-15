@@ -10,19 +10,9 @@ import type {
   CustomerSubjectListItem,
 } from '~/domain/customer-data/profile-types'
 import {
-  fetchRelationshipFacts,
-  fetchRelationshipSummaries,
-  fetchRelationshipTimeline,
-} from '~/domain/customer-intelligence/api'
-import {
   classifyCustomerApiError,
   type CustomerApiErrorState,
 } from '~/domain/customer-intelligence/api-error'
-import type {
-  IntelligenceFactView,
-  IntelligenceSummaryView,
-  IntelligenceTimelineItem,
-} from '~/domain/customer-intelligence/types'
 import { useAuthStore } from '~/stores/auth'
 import { createApiRequest } from '~/utils/api-client'
 
@@ -31,7 +21,6 @@ type LoadStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'error'
 interface CustomerIntelligenceReadAccess {
   subjects: boolean
   deterministicProfile: boolean
-  intelligenceProfile: boolean
 }
 
 interface RequestToken {
@@ -56,7 +45,6 @@ export const useCustomerIntelligenceStore = defineStore('customer-intelligence',
   const readAccess = ref<CustomerIntelligenceReadAccess>({
     subjects: false,
     deterministicProfile: false,
-    intelligenceProfile: false,
   })
 
   const subjects = ref<CustomerSubjectListItem[]>([])
@@ -67,13 +55,8 @@ export const useCustomerIntelligenceStore = defineStore('customer-intelligence',
 
   const relationshipId = ref('')
   const deterministicProfile = ref<CustomerRelationshipProfile | null>(null)
-  const facts = ref<IntelligenceFactView[]>([])
-  const summaries = ref<IntelligenceSummaryView[]>([])
-  const timeline = ref<IntelligenceTimelineItem[]>([])
   const profileStatus = ref<LoadStatus>('idle')
-  const intelligenceStatus = ref<LoadStatus>('idle')
   const profileError = ref<CustomerApiErrorState | null>(null)
-  const intelligenceError = ref<CustomerApiErrorState | null>(null)
 
   const scopeKey = computed(
     () => `${normalizeId(ownerAccountId.value)}:${normalizeId(clientAccountId.value)}`,
@@ -96,13 +79,8 @@ export const useCustomerIntelligenceStore = defineStore('customer-intelligence',
   function clearProfile(): void {
     relationshipId.value = ''
     deterministicProfile.value = null
-    facts.value = []
-    summaries.value = []
-    timeline.value = []
     profileStatus.value = 'idle'
-    intelligenceStatus.value = 'idle'
     profileError.value = null
-    intelligenceError.value = null
   }
 
   function clearSensitiveState(): void {
@@ -123,20 +101,12 @@ export const useCustomerIntelligenceStore = defineStore('customer-intelligence',
   function setReadAccess(next: CustomerIntelligenceReadAccess): void {
     const lostAccess =
       (readAccess.value.subjects && !next.subjects) ||
-      (readAccess.value.deterministicProfile && !next.deterministicProfile) ||
-      (readAccess.value.intelligenceProfile && !next.intelligenceProfile)
+      (readAccess.value.deterministicProfile && !next.deterministicProfile)
     readAccess.value = { ...next }
     if (!lostAccess) return
     abortActiveRequests()
     if (!next.subjects) clearSubjects()
-    if (!next.deterministicProfile && !next.intelligenceProfile) clearProfile()
-    if (!next.intelligenceProfile) {
-      facts.value = []
-      summaries.value = []
-      timeline.value = []
-      intelligenceStatus.value = 'idle'
-      intelligenceError.value = null
-    }
+    if (!next.deterministicProfile) clearProfile()
   }
 
   function beginRequest(): RequestToken {
@@ -233,47 +203,6 @@ export const useCustomerIntelligenceStore = defineStore('customer-intelligence',
     }
   }
 
-  async function loadIntelligenceProfile(nextRelationshipId: string): Promise<void> {
-    const id = normalizeId(nextRelationshipId)
-    if (!readAccess.value.intelligenceProfile || !clientAccountId.value || !id) {
-      facts.value = []
-      summaries.value = []
-      timeline.value = []
-      intelligenceStatus.value = 'idle'
-      intelligenceError.value = null
-      return
-    }
-    relationshipId.value = id
-    const token = beginRequest()
-    intelligenceStatus.value = 'loading'
-    intelligenceError.value = null
-    try {
-      const [factsResult, summariesResult, timelineResult] = await Promise.allSettled([
-        fetchRelationshipFacts(api, id, clientAccountId.value, '', token.controller.signal),
-        fetchRelationshipSummaries(api, id, clientAccountId.value, token.controller.signal),
-        fetchRelationshipTimeline(api, id, clientAccountId.value, '', token.controller.signal),
-      ])
-      if (!isCurrent(token) || relationshipId.value !== id) return
-
-      facts.value = factsResult.status === 'fulfilled' ? factsResult.value.items : []
-      summaries.value = summariesResult.status === 'fulfilled' ? summariesResult.value : []
-      timeline.value = timelineResult.status === 'fulfilled' ? timelineResult.value.items : []
-      const firstFailure = [factsResult, summariesResult, timelineResult].find(
-        (result) => result.status === 'rejected',
-      )
-      if (firstFailure?.status === 'rejected') {
-        intelligenceError.value = classifyCustomerApiError(
-          firstFailure.reason,
-          'A inteligencia do cliente esta parcialmente indisponivel.',
-        )
-      }
-      intelligenceStatus.value =
-        facts.value.length || summaries.value.length || timeline.value.length ? 'ready' : 'empty'
-    } finally {
-      finishRequest(token)
-    }
-  }
-
   function dispose(): void {
     abortActiveRequests()
     clearSensitiveState()
@@ -291,18 +220,12 @@ export const useCustomerIntelligenceStore = defineStore('customer-intelligence',
     subjectsError,
     relationshipId,
     deterministicProfile,
-    facts,
-    summaries,
-    timeline,
     profileStatus,
-    intelligenceStatus,
     profileError,
-    intelligenceError,
     setScope,
     setReadAccess,
     loadSubjects,
     loadDeterministicProfile,
-    loadIntelligenceProfile,
     clearProfile,
     dispose,
   }

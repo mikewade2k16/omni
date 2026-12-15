@@ -143,6 +143,12 @@ grava uma linha por container em `obs.container_samples` (inclui `restart_policy
 `source='agent'` em `obs.system_samples` com
 `{ "disk": [{ "path": "/", "totalBytes": 0, "freeBytes": 0, "usedPct": 0 }], "docker": { "containers": 0, "running": 0 } }`.
 
+Com `OBS_AGENT_HOST_ROOT` (Compose: `/host`), a mesma linha ganha
+`"imageDrift": [{ "container", "service", "running", "expected", "since" }]`: containers em execução
+cuja imagem difere do `image:` do serviço no compose apontado pelo label
+`com.docker.compose.project.config_files`. Imagem com variável (`${IMAGE_TAG}`) fica de fora.
+`since` é mantido pelo agente enquanto a mesma divergência continuar. Regra `image_drift`.
+
 ### Tráfego exato por usuário (`platform/observability/user_traffic.go`, migration 0338)
 
 `obs.user_traffic_hourly (bucket, user_id, account_id, path_module, calls, errors_4xx, errors_5xx,
@@ -183,6 +189,15 @@ Se o retrato do banco falhar, `health` some e `healthError` traz a causa (saniti
 (série reduzida a ~180 pontos; `users` soma o consumo do realtime por usuário na janela com nome e conta;
 `disconnected` resolve o nome do número e da conta). Aba "Omnichannel" do painel.
 Desenho do realtime: `docs/omnichannel/REALTIME_POR_USUARIO.md`.
+
+### Coletor da Automação (`platform/app/automation_health.go`, migration 0345)
+
+A cada 60 s grava uma linha `source='automation'` em `obs.system_samples`:
+`{ "intervalSeconds": 60, "sessions": [{ "session", "robotOn", "accounts", "status", "checkError",
+"notWorkingSince" }], "healthError" }`. Uma entrada por sessão física da WAHA (a WAHA Core divide a
+sessão `default` entre as contas; `robotOn` = o robô de alguma conta está ligado). `checkError` é só
+`unreachable`, nunca o erro cru. `notWorkingSince` é mantido pelo coletor e recomeça se a API
+reiniciar. Regra `automation_whatsapp_down`.
 
 ### Presença
 

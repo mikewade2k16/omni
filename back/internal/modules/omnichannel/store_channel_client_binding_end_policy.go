@@ -122,8 +122,6 @@ func (s *Store) GetChannelClientBindingPolicy(ctx context.Context, accountID str
 	err := s.pool.QueryRow(ctx, `
 		select
 			coalesce(channel_binding_mode, 'shadow'),
-			coalesce(customer_intelligence_mode, 'off'),
-			coalesce(customer_intelligence_failure_policy, 'retry_then_handoff'),
 			coalesce(integration_policy_revision, 1),
 			updated_at
 		from messaging.account_config
@@ -131,8 +129,6 @@ func (s *Store) GetChannelClientBindingPolicy(ctx context.Context, accountID str
 		accountID,
 	).Scan(
 		&out.ChannelBindingMode,
-		&out.CustomerIntelligenceMode,
-		&out.CustomerIntelligenceFailurePolicy,
 		&out.Revision,
 		&out.UpdatedAt,
 	)
@@ -152,23 +148,6 @@ func (s *Store) UpdateChannelClientBindingPolicy(
 		return ChannelClientBindingPolicyView{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-
-	if in.CustomerIntelligenceMode != "off" {
-		var dependenciesEnabled bool
-		err = tx.QueryRow(ctx, `
-			select coalesce(bool_and(coalesce(am.enabled, false)), false)
-			from (values ('customer_data'), ('customer_intelligence')) required(module_id)
-			left join core.account_modules am
-			  on am.account_id = $1::uuid and am.module_id = required.module_id`,
-			accountID,
-		).Scan(&dependenciesEnabled)
-		if err != nil {
-			return ChannelClientBindingPolicyView{}, err
-		}
-		if !dependenciesEnabled {
-			return ChannelClientBindingPolicyView{}, ErrConflict
-		}
-	}
 
 	if in.ChannelBindingMode == "enforced" {
 		var unresolvedResourceExists bool
@@ -209,16 +188,12 @@ func (s *Store) UpdateChannelClientBindingPolicy(
 	tag, err := tx.Exec(ctx, `
 		update messaging.account_config
 		set channel_binding_mode = $2,
-		    customer_intelligence_mode = $3,
-		    customer_intelligence_failure_policy = $4,
 		    integration_policy_revision = integration_policy_revision + 1,
 		    updated_at = now()
 		where account_id = $1::uuid
-		  and integration_policy_revision = $5`,
+		  and integration_policy_revision = $3`,
 		accountID,
 		in.ChannelBindingMode,
-		in.CustomerIntelligenceMode,
-		in.CustomerIntelligenceFailurePolicy,
 		in.ExpectedRevision,
 	)
 	if err != nil {

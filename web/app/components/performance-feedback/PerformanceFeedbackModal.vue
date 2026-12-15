@@ -202,7 +202,7 @@ function saveFeedback(): void {
               <div v-if="periodControllable && weeklyCadence" class="pf-period-filter">
                 <span class="sr-only">Período</span>
                 <AppGoalPeriodFilter
-                  :month="selectedMonth"
+                  :month="feedback.month.value"
                   :model-value="selectedGoalPeriod()"
                   :disabled="periodPending"
                   aria-label="Período do feedback"

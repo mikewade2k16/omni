@@ -21,7 +21,7 @@ export const WORKSPACES = [
   { id: 'inteligencia', label: 'Inteligencia', icon: 'psychology', path: '/inteligencia' },
   {
     id: 'customer_intelligence',
-    label: 'Inteligencia de clientes',
+    label: 'Dados de clientes',
     icon: 'psychology',
     path: '/inteligencia-clientes',
   },

@@ -5,6 +5,7 @@ import {
   type ParsedRealtimeInvalidation,
 } from '~/composables/omnichannel/useOmnichannelScopeInvalidation'
 import { createRealtimePayloadApplier } from '~/composables/omnichannel/useOmnichannelRealtimePayload'
+import { bumpOmnichannelPulse } from '~/composables/omnichannel/useOmnichannelPulse'
 import type { Conversation, Message } from '~/types'
 import { useAuthStore } from '~/stores/auth'
 import { useCoreAccountStore } from '../../../layers/core/stores/account'
@@ -331,6 +332,7 @@ export function useOmnichannelInboxRealtime(options: {
     ],
     onOpen: handleSocketOpen,
     onMessage: (envelope) => {
+      bumpOmnichannelPulse()
       if (payloadApplier?.handle(envelope)) return
       coordinator.handleEnvelope(envelope)
     },

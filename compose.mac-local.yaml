@@ -50,7 +50,6 @@ services:
       SMTP_FROM_NAME: Omni local
       ERP_SYNC_AUTOMATIC_ENABLED: "false"
       META_ADS_WRITES_ENABLED: "false"
-      OMNI_AI_EXECUTOR: native
       META_ADS_ASSISTANT_RUNNER_URL: http://meta-ads-assistant:8765
       # Originais privados (comprovantes, fontes) com R2 desligado: fora de /uploads,
       # que e publico. Volume proprio; nao altera os volumes existentes.

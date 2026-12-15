@@ -161,6 +161,7 @@ type alertMetrics struct {
 
 	TLS           []tlsMetric          // última amostra do agente (vazio = coletor sem TLS)
 	TLSErrorSince map[string]time.Time // host -> primeira amostra com erro na janela de 13 h
+	Infra         infraMetrics         // imagem defasada e WhatsApp do robô (alerts_rules_infra.go)
 
 	// Thresholds são os limites personalizados no painel (regra -> valor); ausente = padrão do código.
 	Thresholds map[string]float64
@@ -203,6 +204,7 @@ func evaluateRules(m alertMetrics) []condition {
 	out = append(out, ruleContainers(m)...)
 	out = append(out, ruleTLS(m)...)
 	out = append(out, rulePanics(m)...)
+	out = append(out, ruleInfra(m)...)
 	out = append(out, ruleContract(m)...)
 	out = append(out, ruleDeployRegression(m)...)
 	out = append(out, ruleOmnichannel(m)...)

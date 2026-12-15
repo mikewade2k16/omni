@@ -1,12 +1,5 @@
 export type OmniTableCellType =
-  | 'text'
-  | 'number'
-  | 'money'
-  | 'select'
-  | 'multiselect'
-  | 'switch'
-  | 'image'
-  | 'custom'
+  'text' | 'number' | 'money' | 'select' | 'multiselect' | 'switch' | 'image' | 'custom'
 
 export interface OmniSelectOption {
   label: string
@@ -52,6 +45,13 @@ export interface OmniTableColumn {
   actions?: OmniTableAction[]
   // Cabecalho clicavel; a tabela so emite `update:sort`, quem consome ordena.
   sortable?: boolean
+  // C16: admin pode marcar colunas como "travadas" (sempre visíveis,
+  // ninguém esconde via UI). Default opcional declarado no workspace;
+  // override persistido por user em localStorage via useOmniVisibleColumns.
+  locked?: boolean
+  // C16: posição padrão sugerida; usuário admin pode reordenar via drag-n-drop
+  // e a ordem final fica em localStorage.
+  defaultOrder?: number
 }
 
 export interface OmniTableSort {
@@ -78,7 +78,14 @@ export interface OmniTableImageUpload {
   file: File
 }
 
-export type OmniFilterType = 'text' | 'select' | 'switch'
+export type OmniFilterType = 'text' | 'select' | 'multiselect' | 'switch'
+
+// Opcao de filtro: alem de texto/numero aceita booleano (ex.: Ativo/Inativo).
+export interface OmniFilterOption {
+  label: string
+  value: string | number | boolean
+  color?: string
+}
 
 export interface OmniFilterDefinition {
   key: string
@@ -86,7 +93,7 @@ export interface OmniFilterDefinition {
   adminOnly?: boolean
   type: OmniFilterType
   placeholder?: string
-  options?: OmniSelectOption[]
+  options?: OmniFilterOption[]
   switchOnValue?: unknown
   switchOffValue?: unknown
   mode?: 'all' | 'columns'

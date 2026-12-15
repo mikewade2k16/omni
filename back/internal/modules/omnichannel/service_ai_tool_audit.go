@@ -35,8 +35,8 @@ func (s *AIService) ListAIToolRuns(ctx context.Context, accountID string, p auth
 // ciphertext or unmasked arguments.
 //
 // DecideAIToolApproval is the only human approval surface. It never executes a
-// provider call; it atomically records the decision, and a retry of the same
-// signed n8n call is what may continue an approved proposal through Go's
+// provider call; it atomically records the decision, and only a later tool call
+// from the Go brain loop may continue an approved proposal through the
 // registry and policy checks.
 func (s *AIService) ListAIToolApprovals(ctx context.Context, accountID string, p auth.Principal, agentID, beforeID string, limit int) ([]AIToolApprovalView, error) {
 	if err := s.requireAgentPerm(ctx, accountID, p, "omnichannel.audit.view"); err != nil {

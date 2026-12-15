@@ -822,6 +822,18 @@ zera `long_memory` de todos os contatos da automacao — sem reimport de workflo
 
 `ResolveAssistantSettings` resolve credencial canônica account-scoped e modelo para a configuração independente do Finance. Não regrava nem herda a configuração global do Omni. Nunca serializar `APIKey` em respostas públicas.
 
+## Saúde do WhatsApp do robô (alerta `automation_whatsapp_down`, 2026-12-12)
+
+`health.go`: `Service.HealthSnapshot` agrupa os canais da automação padrão por sessão física da
+WAHA e consulta `Status` uma vez por sessão (timeout de 5 s). Só lê: não grava status no canal, e
+o erro cru da WAHA vira `unreachable`. O coletor `platform/app/automation_health.go` grava a
+amostra `source='automation'` a cada 60 s. As regras estão em `observability/AGENT.md`.
+
+Incidente que motivou: em 2026-12-12 a sessão `default` ficou FAILED com "Client outdated (405)".
+A imagem da WAHA estava em `gows-2026.7.1` e o compose já pedia `gows-2026.11.1`. O deploy agora
+recria WAHA e n8n quando a tag muda (`scripts/deploy/AGENT.md`). Depois de atualizar a imagem, o
+QR precisa ser lido em cerca de 3 min, senão a sessão volta a FAILED por timeout.
+
 ## Saúde da IA (alerta `ai_down`, 2026-12-09)
 
 `N8NClient.Ask` (Omni Chat) registra o resultado em `platform/aihealth` (fonte

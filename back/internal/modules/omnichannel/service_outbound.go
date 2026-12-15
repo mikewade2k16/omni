@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -268,9 +269,8 @@ func (s *SendService) publishAIReplyDraftChanged(ctx context.Context, accountID 
 	))
 }
 
-// SendAIMessage e o unico caminho de saida da IA. Mesmo quando o cerebro roda no n8n,
-// a resposta volta ao Go e passa pela mensagem PENDING + outbox + adapter do canal. Nao
-// existe envio direto do workflow para Evolution/Meta.
+// SendAIMessage e o unico caminho de saida da IA: a resposta passa pela mensagem
+// PENDING + outbox + adapter do canal. Nao existe envio direto para Evolution/Meta.
 func (s *SendService) SendAIMessage(ctx context.Context, accountID, conversationID, content, runID, inboundMessageID string, generation int64) error {
 	_, err := s.SendAIMessageWithResult(ctx, accountID, conversationID, content, runID, inboundMessageID, generation)
 	return err
@@ -279,11 +279,39 @@ func (s *SendService) SendAIMessage(ctx context.Context, accountID, conversation
 // SendAIMessageWithResult is the close-aware variant. The returned message ID
 // can be preserved while the close transition invalidates every other AI item.
 func (s *SendService) SendAIMessageWithResult(ctx context.Context, accountID, conversationID, content, runID, inboundMessageID string, generation int64) (string, error) {
+	return s.sendAIPart(ctx, accountID, conversationID, content, runID, "ai-reply:"+firstNonEmpty(runID, inboundMessageID), generation)
+}
+
+// SendAIMessages envia a resposta em varias mensagens curtas, na ordem (o outbox entrega por
+// conversa, em sequencia). A primeira usa a mesma chave de SendAIMessage; as outras, ":2",
+// ":3"..., entao repetir o job nao duplica nenhuma parte.
+func (s *SendService) SendAIMessages(ctx context.Context, accountID, conversationID string, parts []string, runID, inboundMessageID string, generation int64) error {
+	base := "ai-reply:" + firstNonEmpty(runID, inboundMessageID)
+	sent := 0
+	for _, part := range parts {
+		if strings.TrimSpace(part) == "" {
+			continue
+		}
+		key := base
+		if sent > 0 {
+			key = fmt.Sprintf("%s:%d", base, sent+1)
+		}
+		if _, err := s.sendAIPart(ctx, accountID, conversationID, part, runID, key, generation); err != nil {
+			return err
+		}
+		sent++
+	}
+	if sent == 0 {
+		return ErrInvalidBody
+	}
+	return nil
+}
+
+func (s *SendService) sendAIPart(ctx context.Context, accountID, conversationID, content, runID, idempotencyKey string, generation int64) (string, error) {
 	content = strings.TrimSpace(content)
 	if content == "" || len([]rune(content)) > maxContentRunes {
 		return "", ErrInvalidBody
 	}
-	idempotencyKey := "ai-reply:" + firstNonEmpty(runID, inboundMessageID)
 	view, created, err := s.store.CreateAIOutboundMessage(ctx, accountID, conversationID,
 		content, runID, idempotencyKey, generation)
 	if err != nil {
@@ -294,31 +322,6 @@ func (s *SendService) SendAIMessageWithResult(ctx context.Context, accountID, co
 	}
 	s.publishMessageCreated(ctx, accountID, view)
 	s.audit(ctx, accountID, "", conversationID, view.ID, "MESSAGE_OUTBOUND_QUEUED")
-	return view.ID, nil
-}
-
-func (s *SendService) SendAIMessageWithIntelligence(
-	ctx context.Context,
-	accountID, conversationID, content, runID, inboundMessageID string,
-	generation int64,
-	event CustomerIntelligenceAcceptedOutcome,
-) (string, error) {
-	content = strings.TrimSpace(content)
-	if content == "" || len([]rune(content)) > maxContentRunes {
-		return "", ErrInvalidBody
-	}
-	idempotencyKey := "ai-reply:" + firstNonEmpty(runID, inboundMessageID)
-	view, created, err := s.store.CreateAIOutboundMessageWithIntelligence(
-		ctx, accountID, conversationID, content, runID,
-		idempotencyKey, generation, event,
-	)
-	if err != nil {
-		return "", err
-	}
-	if created {
-		s.publishMessageCreated(ctx, accountID, view)
-		s.audit(ctx, accountID, "", conversationID, view.ID, "MESSAGE_OUTBOUND_QUEUED")
-	}
 	return view.ID, nil
 }
 

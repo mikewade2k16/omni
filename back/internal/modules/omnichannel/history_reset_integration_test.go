@@ -1,7 +1,6 @@
 package omnichannel
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,7 +18,6 @@ import (
 	"github.com/mikewade2k16/lista-da-vez/back/internal/modules/auth"
 	platformdb "github.com/mikewade2k16/lista-da-vez/back/internal/platform/database"
 	"github.com/mikewade2k16/lista-da-vez/back/internal/platform/jobs"
-	"github.com/mikewade2k16/lista-da-vez/back/internal/platform/secretbox"
 )
 
 // TestHistoryResetP0Integration cobre a matriz de persistencia/isolamento do P0 em banco
@@ -817,23 +815,6 @@ func TestHistoryResetP0Integration(t *testing.T) {
 			!strings.Contains(prompt, memoryCase.expectedName) {
 			t.Fatalf("operational prompt leaked memory for %s: %s", memoryCase.contactID, prompt)
 		}
-		brain := buildBrainRequestV2(triageParams{
-			AccountID:           accountA,
-			ConversationID:      &memoryCase.conversationID,
-			ContactID:           memoryCase.contactID,
-			ContactName:         *operational.PreferredName,
-			ContactIntelligence: &operational,
-			Agent:               agentRow{ID: agentA},
-			Version:             versionRow{ID: versionA, Model: "test"},
-		}, nil)
-		brainJSON, marshalErr := json.Marshal(brain)
-		if marshalErr != nil || strings.Contains(string(brainJSON), memoryCase.sentinel) ||
-			brain.Contact.Summary != nil || brain.Contact.RelationshipStatus != "customer" ||
-			len(brain.Contact.Tags) != 1 || brain.Contact.Tags[0] != "vip-safe" ||
-			brain.Contact.Name == nil || *brain.Contact.Name != memoryCase.expectedName {
-			t.Fatalf("operational brain leaked memory for %s: %s err=%v",
-				memoryCase.contactID, brainJSON, marshalErr)
-		}
 	}
 	if _, err := pool.Exec(ctx, `update messaging.messages
 		set media_source_kind='disk',media_storage_key='visible.bin',external_message_id='new-visible-external'
@@ -1190,7 +1171,7 @@ func TestHistoryResetP0Integration(t *testing.T) {
 
 // TestHistoryExternalEffectFenceIntegration prova a ordem concorrente que nao pode ser coberta
 // por mocks: reset-first invalida callbacks; effect-first segura o reset ate o retorno externo;
-// e o gateway NOWAIT chamado sob um lease n8n nunca forma espera circular.
+// e o gateway NOWAIT chamado sob um lease externo nunca forma espera circular.
 func TestHistoryExternalEffectFenceIntegration(t *testing.T) {
 	dsn := strings.TrimSpace(os.Getenv("OMNI_E1_TEST_DATABASE_URL"))
 	if dsn == "" {
@@ -1278,9 +1259,8 @@ func TestHistoryExternalEffectFenceIntegration(t *testing.T) {
 		return fenceScope{instanceID: instanceID, name: name, conversationID: conversationID,
 			inboundID: inboundID, outboundID: outboundID, dispatchID: dispatchID, outboxID: outboxID}
 	}
-	prepareMediaGateway := func(scope fenceScope) (*MediaAnalysisGateway, string, string) {
+	prepareMediaAnalysis := func(scope fenceScope) {
 		t.Helper()
-		const secret = "old-media-secret"
 		media := NewDiskMediaStorage(t.TempDir())
 		stored, err := media.Save(ctx, accountID, scope.conversationID, "IMAGE", "image/png", "old.png",
 			"data:image/png;base64,b2xkLW1lZGlhLXNlY3JldA==", 1<<20)
@@ -1302,15 +1282,6 @@ func TestHistoryExternalEffectFenceIntegration(t *testing.T) {
 		if err != nil || !created {
 			t.Fatalf("create media analysis=%+v created=%v err=%v", analysis, created, err)
 		}
-		box, err := secretbox.New(make([]byte, 32))
-		if err != nil {
-			t.Fatal(err)
-		}
-		token, err := IssueMediaStreamToken(box, accountID, scope.inboundID, analysis.ID, time.Minute)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return newMediaAnalysisGateway(box, NewStore(appPool), media), token, secret
 	}
 
 	resetFirst := seedScope(
@@ -1318,7 +1289,7 @@ func TestHistoryExternalEffectFenceIntegration(t *testing.T) {
 		"35353535-3535-4535-8535-353535353535", "36363636-3636-4636-8636-363636363636",
 		"37373737-3737-4737-8737-373737373737", "38383838-3838-4838-8838-383838383838",
 		"39393939-3939-4939-8939-393939393939")
-	resetFirstGateway, resetFirstToken, resetFirstSecret := prepareMediaGateway(resetFirst)
+	prepareMediaAnalysis(resetFirst)
 	if rows, err := NewStore(appPool).ListMediaAnalyses(ctx, accountID, resetFirst.inboundID); err != nil || len(rows) != 1 {
 		t.Fatalf("visible media analyses=%d err=%v", len(rows), err)
 	}
@@ -1420,16 +1391,6 @@ func TestHistoryExternalEffectFenceIntegration(t *testing.T) {
 	}()
 	waitForHistoryLock(t, ctx, pool, "p0-fence-outbound-first")
 	t.Log("fence: effects queued")
-
-	mediaRequest := httptest.NewRequestWithContext(ctx, http.MethodGet,
-		"/v1/runtime/omnichannel/media/"+resetFirst.inboundID, nil)
-	mediaRequest.SetPathValue("messageId", resetFirst.inboundID)
-	mediaRequest.Header.Set("Authorization", "Bearer "+resetFirstToken)
-	mediaRecorder := httptest.NewRecorder()
-	resetFirstGateway.handle(mediaRecorder, mediaRequest)
-	if mediaRecorder.Code != http.StatusNotFound || strings.Contains(mediaRecorder.Body.String(), resetFirstSecret) {
-		t.Fatalf("reset-first media status=%d body=%q", mediaRecorder.Code, mediaRecorder.Body.String())
-	}
 
 	nowaitStarted := time.Now()
 	nowaitAllowed, nowaitErr := NewStore(nowaitPool).WithMessageExternalEffectLeaseNowait(ctx,
@@ -1613,66 +1574,7 @@ func TestHistoryExternalEffectFenceIntegration(t *testing.T) {
 	}
 	t.Log("fence: effect-first assertions passed")
 
-	// Boundary real de stream: o gateway segura o fence ate o ultimo byte; reset-first ja foi
-	// provado acima com token valido e resposta 404 sem o segredo da midia.
-	mediaStream := seedScope(
-		"61616161-6161-4161-8161-616161616161", "Fence Media Stream",
-		"62626262-6262-4262-8262-626262626262", "63636363-6363-4363-8363-636363636363",
-		"64646464-6464-4464-8464-646464646464", "65656565-6565-4565-8565-656565656565",
-		"66666666-6666-4666-8666-666666666666")
-	mediaGateway, mediaToken, mediaSecret := prepareMediaGateway(mediaStream)
-	mediaResetPool := newHistoryNamedPool(t, ctx, dsn, "p0-fence-media-reset")
-	writer := newBlockingMediaResponseWriter()
-	var releaseWriterOnce sync.Once
-	releaseWriter := func() { releaseWriterOnce.Do(func() { close(writer.release) }) }
-	t.Cleanup(func() {
-		releaseWriter()
-		cancel()
-		mediaResetPool.Close()
-	})
-	streamDone := make(chan struct{})
-	go func() {
-		request := httptest.NewRequestWithContext(ctx, http.MethodGet,
-			"/v1/runtime/omnichannel/media/"+mediaStream.inboundID, nil)
-		request.SetPathValue("messageId", mediaStream.inboundID)
-		request.Header.Set("Authorization", "Bearer "+mediaToken)
-		mediaGateway.handle(writer, request)
-		close(streamDone)
-	}()
-	select {
-	case <-writer.entered:
-	case <-time.After(5 * time.Second):
-		t.Fatal("media gateway nao iniciou o stream")
-	}
-	mediaResetCh := make(chan resetRaceResult, 1)
-	go func() {
-		result, resetErr := NewStore(mediaResetPool).ResetInstanceHistory(ctx, historyResetWrite{
-			AccountID: accountID, InstanceID: mediaStream.instanceID,
-			ActorUserID: actorID, Confirmation: mediaStream.name, ExpectedRevision: 0,
-		})
-		mediaResetCh <- resetRaceResult{result: result, err: resetErr}
-	}()
-	waitForHistoryLock(t, ctx, pool, "p0-fence-media-reset")
-	select {
-	case result := <-mediaResetCh:
-		t.Fatalf("reset atravessou stream ativo: %+v", result)
-	case <-time.After(100 * time.Millisecond):
-	}
-	releaseWriter()
-	select {
-	case <-streamDone:
-	case <-time.After(5 * time.Second):
-		t.Fatal("media stream nao terminou depois do release")
-	}
-	if writer.statusCode() != http.StatusOK || writer.body.String() != mediaSecret {
-		t.Fatalf("media stream status=%d body=%q", writer.statusCode(), writer.body.String())
-	}
-	if result := receiveHistoryResult(t, mediaResetCh); result.err != nil || result.result.Revision != 1 {
-		t.Fatalf("media stream reset=%+v err=%v", result.result, result.err)
-	}
-	t.Log("fence: media stream assertions passed")
-
-	// Lease externo n8n + gateway NOWAIT: reset aguardando no meio nao pode causar deadlock.
+	// Lease externo + gateway NOWAIT: reset aguardando no meio nao pode causar deadlock.
 	nested := seedScope(
 		"47474747-4747-4747-8747-474747474747", "Fence Nested",
 		"48484848-4848-4848-8848-484848484848", "49494949-4949-4949-8949-494949494949",
@@ -1913,41 +1815,6 @@ func TestHistoryExternalEffectFenceIntegration(t *testing.T) {
 		t.Fatalf("SLA scheduler-first physical events=%d err=%v", effectFirstSLAEvents, err)
 	}
 	t.Log("fence: SLA scheduler assertions passed")
-}
-
-type blockingMediaResponseWriter struct {
-	header  http.Header
-	status  int
-	body    bytes.Buffer
-	entered chan struct{}
-	release chan struct{}
-	once    sync.Once
-}
-
-func newBlockingMediaResponseWriter() *blockingMediaResponseWriter {
-	return &blockingMediaResponseWriter{
-		header: make(http.Header), entered: make(chan struct{}), release: make(chan struct{}),
-	}
-}
-
-func (w *blockingMediaResponseWriter) Header() http.Header { return w.header }
-
-func (w *blockingMediaResponseWriter) WriteHeader(status int) { w.status = status }
-
-func (w *blockingMediaResponseWriter) Write(raw []byte) (int, error) {
-	if w.status == 0 {
-		w.status = http.StatusOK
-	}
-	w.once.Do(func() { close(w.entered) })
-	<-w.release
-	return w.body.Write(raw)
-}
-
-func (w *blockingMediaResponseWriter) statusCode() int {
-	if w.status == 0 {
-		return http.StatusOK
-	}
-	return w.status
 }
 
 func int64ptr(value int64) *int64 { return &value }

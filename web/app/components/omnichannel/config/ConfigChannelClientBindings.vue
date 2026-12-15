@@ -6,8 +6,6 @@ import type {
   ChannelBindingChannel,
   ChannelBindingMode,
   ChannelClientBinding,
-  CustomerIntelligenceFailurePolicy,
-  CustomerIntelligenceMode,
 } from '~/domain/omnichannel/channel-client-bindings-api'
 import { useChannelClientBindings } from '~/composables/omnichannel/useChannelClientBindings'
 
@@ -42,9 +40,6 @@ const selectedBindingId = ref('')
 const targetClientAccountId = ref('')
 const actionReason = ref('')
 const channelBindingMode = ref<ChannelBindingMode>('shadow')
-const customerIntelligenceMode = ref<CustomerIntelligenceMode>('off')
-const customerIntelligenceFailurePolicy =
-  ref<CustomerIntelligenceFailurePolicy>('retry_then_handoff')
 
 const selectedBinding = computed(
   () => bindings.value.find((item) => item.id === selectedBindingId.value) || null,
@@ -90,8 +85,6 @@ watch(
   (value) => {
     if (!value) return
     channelBindingMode.value = value.channelBindingMode
-    customerIntelligenceMode.value = value.customerIntelligenceMode
-    customerIntelligenceFailurePolicy.value = value.customerIntelligenceFailurePolicy
   },
   { immediate: true },
 )
@@ -196,32 +189,10 @@ onMounted(() => void load())
           <option value="enforced">Enforced — IA exige vínculo resolvido</option>
         </select>
       </label>
-      <label>
-        Customer Intelligence
-        <select v-model="customerIntelligenceMode" :disabled="!canManage || saving">
-          <option value="off">Desligada</option>
-          <option value="shadow">Shadow — compara sem efeito</option>
-          <option value="on">Ativa — decisão passa pelo Omnichannel</option>
-        </select>
-      </label>
-      <label>
-        Se a Inteligência falhar
-        <select v-model="customerIntelligenceFailurePolicy" :disabled="!canManage || saving">
-          <option value="retry_then_handoff">Tentar novamente e transferir</option>
-          <option value="immediate_handoff">Transferir imediatamente</option>
-          <option value="legacy_fallback">Usar motor legado</option>
-        </select>
-      </label>
       <button
         type="button"
         :disabled="!canManage || saving"
-        @click="
-          savePolicy(
-            channelBindingMode,
-            customerIntelligenceMode,
-            customerIntelligenceFailurePolicy,
-          )
-        "
+        @click="savePolicy(channelBindingMode)"
       >
         Salvar política
       </button>

@@ -15,8 +15,6 @@ import {
   type ChannelClientBindingException,
   type ChannelClientBindingPolicy,
   type ChannelClientBindingRepairJob,
-  type CustomerIntelligenceFailurePolicy,
-  type CustomerIntelligenceMode,
 } from '~/domain/omnichannel/channel-client-bindings-api'
 import { fetchInstagramAccounts } from '~/domain/omnichannel/instagram-api'
 import type { OmniInstagramAccount } from '~/domain/omnichannel/config-types'
@@ -147,18 +145,12 @@ export function useChannelClientBindings() {
     }
   }
 
-  async function savePolicy(
-    channelBindingMode: ChannelBindingMode,
-    customerIntelligenceMode: CustomerIntelligenceMode,
-    customerIntelligenceFailurePolicy: CustomerIntelligenceFailurePolicy,
-  ): Promise<boolean> {
+  async function savePolicy(channelBindingMode: ChannelBindingMode): Promise<boolean> {
     if (!policy.value || saving.value) return false
     saving.value = true
     try {
       policy.value = await updateChannelClientBindingPolicy(api, {
         channelBindingMode,
-        customerIntelligenceMode,
-        customerIntelligenceFailurePolicy,
         expectedRevision: policy.value.revision,
       })
       ui.success('Política de integração salva.')

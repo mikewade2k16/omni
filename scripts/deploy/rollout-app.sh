@@ -40,3 +40,32 @@ omni_timed_step remote.http.web curl --fail --silent --show-error --retry 5 --re
 docker ps --format '{{.Names}} {{.Image}}' > "$release/images.after.txt"
 touch "$release/app.success"
 trap - ERR
+# WAHA e n8n: recriados SO quando a imagem pedida pelo compose difere da que roda. Sem
+# mudanca, nada e baixado nem reiniciado. Roda depois do sucesso de api/web e fora do trap:
+# falha aqui nunca reverte o app. Container ausente nao e criado (o alerta de imagem
+# defasada avisa). Caso real: WAHA ficou na imagem de julho e a WhatsApp recusou o cliente.
+refresh_infra_service() {
+  local svc=$1 cid running wanted
+  wanted=$("${compose[@]}" config --format json "$svc" | jq -r --arg s "$svc" '.services[$s].image // empty') || return 0
+  cid=$("${compose[@]}" ps -q "$svc") || return 0
+  [[ -n "$wanted" && -n "$cid" ]] || return 0
+  running=$(docker inspect --format '{{.Config.Image}}' "$cid") || return 0
+  [[ "$running" == "$wanted" ]] && return 0
+  echo "Atualizando $svc: $running -> $wanted"
+  if ! "${compose[@]}" pull "$svc"; then
+    echo "Aviso: pull de $svc falhou; segue em $running." >&2
+    return 0
+  fi
+  if ! "${compose[@]}" up -d --no-deps --no-build --pull never --wait --wait-timeout 240 "$svc"; then
+    echo "ERRO: $svc nao ficou saudavel em $wanted; voltando para $running." >&2
+    docker compose --env-file @ENV_FILE@ -f "$release/compose.before.yml" --project-directory . \
+      up -d --no-deps --no-build --pull never "$svc" || echo "ERRO: $svc nao voltou; conferir na VPS." >&2
+  fi
+  return 0
+}
+refresh_infra() {
+  local svc
+  for svc in waha n8n; do refresh_infra_service "$svc"; done
+}
+omni_timed_step remote.infra.refresh refresh_infra || true
+docker ps --format '{{.Names}} {{.Image}}' > "$release/images.after.txt"

@@ -3,7 +3,7 @@ import { defineStore, storeToRefs } from 'pinia'
 
 import { useAuthStore } from '~/stores/auth'
 import { useAppRuntimeStore } from '~/stores/app-runtime'
-import { createApiRequest, getApiErrorMessage } from '~/utils/api-client'
+import { createApiRequest, getApiErrorMessage, getApiErrorStatus } from '~/utils/api-client'
 
 type LooseRecord = Record<string, unknown>
 
@@ -252,7 +252,7 @@ export const useMultiStoreStore = defineStore('multistore', () => {
       // permissao (ex.: store_terminal) recebe 403. Isso NAO e' erro de pagina —
       // degrada silencioso (visao vazia) para nao poluir o console com uncaught
       // nem mostrar alerta de erro. Outros erros (rede/5xx) sobem normalmente.
-      const status = Number(error?.statusCode ?? error?.status ?? error?.response?.status)
+      const status = getApiErrorStatus(error)
       if (status === 403) {
         overview.value = null
         ready.value = false

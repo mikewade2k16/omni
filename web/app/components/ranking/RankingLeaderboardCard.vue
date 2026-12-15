@@ -1,14 +1,7 @@
 <script setup lang="ts">
+import type { RankingMetricKey as MetricKey } from '~/domain/ranking/types'
 import { computed } from 'vue'
 import { formatCurrencyBRL, formatPercent } from '~/domain/utils/admin-metrics'
-
-type MetricKey =
-  | 'score360'
-  | 'soldValue'
-  | 'conversionRate'
-  | 'ticketAverage'
-  | 'paScore'
-  | 'qualityScore'
 
 const props = defineProps<{
   rowKey: string

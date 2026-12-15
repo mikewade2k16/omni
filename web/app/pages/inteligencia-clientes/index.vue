@@ -4,7 +4,7 @@ import CustomerIntelligenceWorkspace from '~/components/customer-intelligence/Cu
 definePageMeta({
   layout: 'dashboard',
   workspaceId: 'customer_intelligence',
-  pageLabel: 'Inteligencia de clientes',
+  pageLabel: 'Dados de clientes',
 })
 </script>
 

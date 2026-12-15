@@ -1,5 +1,7 @@
 # E2 — cérebro n8n v2
 
+> **Atualização 2026-12-12:** o executor n8n foi removido. O cérebro roda inteiro no Go (tool loop, RAG via `knowledge.search`, mídia nativa) e `OMNI_AI_EXECUTOR` não existe mais. Este documento fica como histórico; o estado vigente está em `back/internal/modules/omnichannel/AGENT.md` ("Cérebro 100% Go").
+
 **Status:** `CONTRACT-01 + DB-02 + BE-03 + FE-06 IMPLEMENTADOS localmente; BE-05/N8N-04 e gateway seguro implementados em modo opt-in; importação/ativação e QA externo ainda pendentes`
 
 **Resultado:** mensagens consecutivas são agrupadas de forma durável, o workflow próprio produz

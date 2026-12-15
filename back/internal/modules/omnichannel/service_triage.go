@@ -34,7 +34,7 @@ const historyWindow = 20
 type AIService struct {
 	store               *Store
 	llm                 llm.Client
-	brain               brainExecutor
+	tools               *aiToolExecutor
 	box                 *secretbox.Box
 	limits              *modules.LimitReader
 	logger              *slog.Logger
@@ -44,8 +44,9 @@ type AIService struct {
 
 type AIServiceOption func(*AIService)
 
-func WithBrainExecutor(executor brainExecutor) AIServiceOption {
-	return func(s *AIService) { s.brain = executor }
+// WithAIToolExecutor liga as ferramentas autorizadas (RAG e consultas) ao cerebro.
+func WithAIToolExecutor(executor *aiToolExecutor) AIServiceOption {
+	return func(s *AIService) { s.tools = executor }
 }
 
 func WithAIBusinessContext(provider AutomationBusinessContextProvider) AIServiceOption {
@@ -262,6 +263,8 @@ func (s *AIService) Dispatch(ctx context.Context, in TriageInput) (DispatchResul
 		ContactContext:      contactContext,
 		ContactIntelligence: contactIntelligence,
 		ContactID:           deref(conv.ContactID),
+		ContactPhone:        deref(conv.ContactPhone),
+		InstanceID:          deref(conv.InstanceID),
 		Channel:             conv.Channel,
 		ConversationState:   conv.State,
 		MergeToConv:         true,
@@ -269,6 +272,7 @@ func (s *AIService) Dispatch(ctx context.Context, in TriageInput) (DispatchResul
 		DispatchID:          in.DispatchID,
 		ForceReply:          in.ForceReply,
 		BusinessContext:     businessContext,
+		Silence:             in.Silence,
 	})
 	if err != nil {
 		return DispatchResult{}, err
@@ -310,16 +314,20 @@ type triageParams struct {
 	ContactContext      map[string]any
 	ContactIntelligence *ContactIntelligenceView
 	ContactID           string
+	ContactPhone        string
+	InstanceID          string
 	Channel             string
 	ConversationState   string
 	// MergeToConv=true funde os extracted_fields na conversa (inbound). Falso no simulate.
 	MergeToConv bool
 	// AIGeneration e a lease capturada antes da chamada ao modelo. Zero e valido.
 	AIGeneration int64
-	// DispatchID is present for the durable brain.v2 worker only.
+	// DispatchID existe somente no worker duravel: e ele que libera as ferramentas.
 	DispatchID      string
 	ForceReply      bool
 	BusinessContext *AutomationBusinessContext
+	// Silence > 0: retomada depois de a pessoa ficar esse tanto de segundos sem responder.
+	Silence int
 	// FunnelState e o estado do funil informado pelo simulador (o inbound le do banco).
 	FunnelState *FunnelPromptState
 }
@@ -329,6 +337,13 @@ type triageParams struct {
 // o resultado rico. Erro devolvido = falha de infra (banco); o resto vira Outcome + run.
 func (s *AIService) runTriage(ctx context.Context, p triageParams) (triageExec, error) {
 	p.ContactName, _ = safePreferredPersonalName(p.ContactName)
+	if p.MergeToConv && playbookActive(p.Version) {
+		return s.runPlaybookTriage(ctx, p)
+	}
+	if p.Silence > 0 {
+		// Retomada depois do silencio existe so no livro de regras.
+		return triageExec{Outcome: dispatchNoReply}, nil
+	}
 	catalog, err := s.store.RoutingCatalog(ctx, p.AccountID)
 	if err != nil {
 		return triageExec{}, err
@@ -376,83 +391,23 @@ func (s *AIService) runTriage(ctx context.Context, p triageParams) (triageExec, 
 		AccountID:    p.AccountID,
 	}
 	req.SystemPrompt = appendFunnelInstructions(req.SystemPrompt, funnelCfg, funnelState)
+	// Situacoes do treinamento: instrucoes extras somente quando o contexto casa. As chaves
+	// aplicadas ficam no input mascarado do run para o mapa do cerebro mostrar o caminho.
+	situations := matchPromptSituations(parsePromptSituations(p.Version.PromptSituations), situationContextFor(p, funnelState))
+	req.SystemPrompt = appendPromptSituations(req.SystemPrompt, situations)
+	maskedInput = withMaskedSituations(maskedInput, situations)
 	if p.ForceReply {
 		req.SystemPrompt = appendOperatorForceReplyInstructions(req.SystemPrompt)
 	}
 
-	if s.brain != nil && strings.TrimSpace(p.DispatchID) != "" {
-		brainRequest := buildBrainRequestV2(p, fields)
-		brainRequest.Capabilities.Tools, err = s.store.ListEnabledAIToolIDs(ctx, p.AccountID, p.Agent.ID)
-		if err != nil {
-			return triageExec{}, err
-		}
-		toolBindings, err := s.store.ListEnabledAIToolBindings(ctx, p.AccountID, p.Agent.ID)
-		if err != nil {
-			return triageExec{}, err
-		}
-		executionSystemPrompt := appendAIToolInstructions(req.SystemPrompt, brainRequest.Capabilities.Tools)
-		executionSchema := schemaDef
-		if len(brainRequest.Capabilities.Tools) > 0 {
-			executionSchema = toolAwareBrainOutputSchema()
-		}
-		execution := BrainExecutionV2{
-			Provider: p.Version.Provider, Model: p.Version.Model, Temperature: p.Version.Temperature,
-			SystemPrompt: executionSystemPrompt, UserPrompt: req.UserPrompt, OutputSchema: executionSchema,
-			ToolBindings: toolBindings, APIKey: apiKey,
-		}
-		// O lease exterior impede que prompt/PII antigo seja entregue ao n8n depois de um
-		// reset. Gateways chamados pelo workflow usam a variante NOWAIT: um reset que entrou
-		// entre o POST e o callback interno falha fechado sem formar ciclo distribuido.
-		result, usage, latency, brainErr := s.completeBrainWithLease(ctx, p, brainRequest, execution)
-		if errors.Is(brainErr, ErrHistoryResetInvalidated) {
-			return triageExec{}, brainErr
-		}
-		if errors.Is(brainErr, ErrBrainSchemaInvalid) {
-			// The workflow/model gets one deterministic retry, matching the native path.
-			result, usage, latency, brainErr = s.completeBrainWithLease(ctx, p, brainRequest, execution)
-			if errors.Is(brainErr, ErrHistoryResetInvalidated) {
-				return triageExec{}, brainErr
-			}
-		}
-		if errors.Is(brainErr, ErrBrainSchemaInvalid) {
-			run := s.persistRun(ctx, p, runSchemaInvalid, maskedInput, empty, usage, latency, 0, "brain.result.v2 invalido")
-			return triageExec{Outcome: dispatchSchemaInvalid, RunID: run, Valid: false, ValidationErrors: []string{ErrBrainSchemaInvalid.Error()}, OutputJSON: empty}, nil
-		}
-		if brainErr != nil {
-			run := s.persistRun(ctx, p, runProviderError, maskedInput, empty, usage, latency, 0, "executor brain indisponivel")
-			return triageExec{Outcome: dispatchProviderError, RunID: run}, nil
-		}
-		out := triageOutputFromBrainResult(result)
-		outputJSON, _ := json.Marshal(out)
-		cost := s.cost(ctx, p.Version.Provider, p.Version.Model, usage)
-		run := s.persistRun(ctx, p, runOK, maskedInput, outputJSON, usage, latency, cost, "")
-		var committed bool
-		run, out, committed, err = s.applyExtracted(ctx, p, run, out)
-		if err != nil {
-			return triageExec{}, err
-		}
-		if !committed {
-			return triageExec{Outcome: dispatchBlocked, RunID: run}, nil
-		}
-		s.applyFunnelAfterRun(ctx, p, funnelCfg, nil, startedAt)
-		return triageExec{Outcome: dispatchTriaged, Output: out, OutputJSON: outputJSON, Valid: true,
-			Usage: usage, CostUSD: cost, RunID: run}, nil
-	}
-
-	var resp llm.Response
-	var callErr error
-	if err := s.withAIDispatchExternalEffectLease(ctx, p, func() error {
-		resp, callErr = s.llm.Complete(ctx, req)
-		return nil
-	}); err != nil {
+	resp, callErr, err := s.completeTriage(ctx, p, req)
+	if err != nil {
 		return triageExec{}, err
 	}
 	if errors.Is(callErr, llm.ErrSchemaViolation) {
 		// 1 retry (C9.3): o modelo pode acertar o formato na segunda.
-		if err := s.withAIDispatchExternalEffectLease(ctx, p, func() error {
-			resp, callErr = s.llm.Complete(ctx, req)
-			return nil
-		}); err != nil {
+		resp, callErr, err = s.completeTriage(ctx, p, req)
+		if err != nil {
 			return triageExec{}, err
 		}
 	}
@@ -511,22 +466,6 @@ func (s *AIService) withAIDispatchExternalEffectLease(ctx context.Context, p tri
 		return ErrHistoryResetInvalidated
 	}
 	return nil
-}
-
-func (s *AIService) completeBrainWithLease(ctx context.Context, p triageParams, request BrainRequestV2,
-	execution BrainExecutionV2) (BrainResultV2, llm.Usage, int, error) {
-	var result BrainResultV2
-	var usage llm.Usage
-	var latency int
-	var brainErr error
-	err := s.withAIDispatchExternalEffectLease(ctx, p, func() error {
-		result, usage, latency, brainErr = s.brain.CompleteBrain(ctx, request, execution)
-		return nil
-	})
-	if err != nil {
-		return BrainResultV2{}, llm.Usage{}, 0, err
-	}
-	return result, usage, latency, brainErr
 }
 
 // applyExtracted funde os campos na conversa quando o inbound pede (MergeToConv). O simulate
@@ -642,6 +581,24 @@ func maskedTriageInput(fields []CollectFieldView, historyCount int) json.RawMess
 	raw, err := json.Marshal(map[string]any{"messages": historyCount, "collectFields": keys})
 	if err != nil {
 		return json.RawMessage(`{}`)
+	}
+	return raw
+}
+
+// withMaskedSituations registra no input mascarado do run quais situacoes entraram no prompt
+// (somente as chaves; o texto das instrucoes fica na versao do agente).
+func withMaskedSituations(masked json.RawMessage, situations []PromptSituation) json.RawMessage {
+	if len(situations) == 0 {
+		return masked
+	}
+	var object map[string]any
+	if json.Unmarshal(masked, &object) != nil || object == nil {
+		return masked
+	}
+	object["situations"] = situationKeys(situations)
+	raw, err := json.Marshal(object)
+	if err != nil {
+		return masked
 	}
 	return raw
 }

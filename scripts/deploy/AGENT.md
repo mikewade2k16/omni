@@ -284,6 +284,25 @@ Validacao sem VPS: testes do launcher (trava), `bash -n` dos scripts remotos ger
 `ssh` falso, backup com `docker` simulado (sucesso/falhas), tunel e ControlMaster contra
 um sshd descartavel em container. O primeiro deploy real ainda precisa ser observado.
 
+## WAHA e n8n so quando a imagem muda (2026-12-12)
+
+O rollout recriava so `api web`. Em 2026-12-10 o compose passou a pedir
+`waha:gows-2026.11.1`, mas o container seguiu em `gows-2026.7.1` ate a WhatsApp recusar o
+cliente ("Client outdated (405)") e o robo parar.
+
+- `rollout-app.sh`, depois de api/web confirmadas e fora do trap de rollback, roda
+  `refresh_infra` para `waha` e `n8n`. A imagem pedida vem de
+  `docker compose config --format json <servico>` (o servico e pedido pelo nome porque esta em
+  profile) e e comparada com a do container.
+- Imagem igual: nada e baixado nem reiniciado.
+- Imagem diferente: `pull` e depois `up -d --no-deps --wait`. Se o `pull` falhar, o servico segue
+  na imagem antiga. Se nao ficar saudavel, volta para `compose.before.yml` daquele release.
+- Container ausente nao e criado; o alerta `image_drift` avisa.
+- Falha aqui nunca reverte api/web. Coberto em `run-deploy.test.mjs` com os casos igual,
+  mudou e falhou.
+- Atualizacao manual de um servico, na pasta do projeto na VPS:
+  `docker compose --env-file .env.production -f docker-compose.prod.yml pull waha && ... up -d --no-deps --wait waha`.
+
 ## Servico obs-agent (observabilidade, fase 6)
 
 - `obs-agent` existe nos tres Composes (dev, mac-local, prod) com a MESMA imagem da API

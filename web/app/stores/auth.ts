@@ -80,6 +80,11 @@ function normalizeStoreScopeMode(value) {
     : STORE_SCOPE_MODE_SINGLE
 }
 
+// Login e aceite de convite devolvem a sessao nova.
+interface AuthSessionResponse {
+  session: { accessToken: string }
+}
+
 export const useAuthStore = defineStore('auth', () => {
   const runtimeConfig = useRuntimeConfig()
   const runtime = useAppRuntimeStore()
@@ -464,7 +469,7 @@ export const useAuthStore = defineStore('auth', () => {
     lastError.value = ''
 
     try {
-      const response = await $fetch('/v1/auth/login', {
+      const response = await $fetch<AuthSessionResponse>('/v1/auth/login', {
         method: 'POST',
         baseURL: getApiBase(runtimeConfig),
         body: {
@@ -508,7 +513,7 @@ export const useAuthStore = defineStore('auth', () => {
     return remembered
   }
 
-  function saveRememberedLogin(payload = {}) {
+  function saveRememberedLogin(payload: { email?: string; password?: string } = {}) {
     if (import.meta.server) {
       return
     }
@@ -555,7 +560,7 @@ export const useAuthStore = defineStore('auth', () => {
     lastError.value = ''
 
     try {
-      const response = await $fetch('/v1/auth/invitations/accept', {
+      const response = await $fetch<AuthSessionResponse>('/v1/auth/invitations/accept', {
         method: 'POST',
         baseURL: getApiBase(runtimeConfig),
         body: {
@@ -671,7 +676,7 @@ export const useAuthStore = defineStore('auth', () => {
     return syncStoreScopeMode(mode)
   }
 
-  async function updateProfile(payload = {}) {
+  async function updateProfile(payload: { displayName?: string; email?: string } = {}) {
     await ensureSession()
 
     const response = await apiRequest('/v1/auth/me/profile', {
@@ -689,7 +694,7 @@ export const useAuthStore = defineStore('auth', () => {
     return response
   }
 
-  async function changePassword(payload = {}) {
+  async function changePassword(payload: { currentPassword?: string; newPassword?: string } = {}) {
     await ensureSession()
 
     const response = await apiRequest('/v1/auth/me/password', {

@@ -10,16 +10,7 @@ type OmniCreateOptionConfig =
     }
 
 type OmniSelectColorKey =
-  | 'default'
-  | 'gray'
-  | 'brown'
-  | 'orange'
-  | 'yellow'
-  | 'green'
-  | 'blue'
-  | 'purple'
-  | 'pink'
-  | 'red'
+  'default' | 'gray' | 'brown' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple' | 'pink' | 'red'
 
 interface OmniSelectViewOption extends OmniSelectOption {
   color?: OmniSelectColorKey
@@ -125,9 +116,9 @@ const props = withDefaults(
     placeholder: 'Selecione',
     multiple: false,
     disabled: false,
-    // cast: sem ele o vue-tsc estreita a prop creatable para boolean (default literal false),
-    // e os call-sites que passam o objeto de config (when/position) quebram. Runtime: false.
-    creatable: false as OmniCreateOptionConfig,
+    // Fabrica tipada: aceita o objeto de config (when/position) nos call-sites;
+    // o Vue chama a fabrica (prop nao e Function) e o valor efetivo e false.
+    creatable: (): OmniCreateOptionConfig => false,
     searchInput: true,
     clear: false,
     manageOptions: false,

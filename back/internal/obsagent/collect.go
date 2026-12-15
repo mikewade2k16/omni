@@ -21,6 +21,10 @@ type ContainerSample struct {
 	CPUPct        *float64   `json:"cpuPct"`
 	MemBytes      *int64     `json:"memBytes"`
 	MemLimitBytes *int64     `json:"memLimitBytes"`
+
+	// So para a deteccao de imagem defasada; nao vao para obs.container_samples.
+	image        string
+	composeFiles string
 }
 
 // Snapshot e o resultado de um ciclo de coleta.
@@ -40,6 +44,8 @@ type SystemMetrics struct {
 	} `json:"docker"`
 	// TLS so aparece com OBS_AGENT_TLS_HOSTS configurado.
 	TLS []TLSCheck `json:"tls,omitempty"`
+	// ImageDrift so aparece com OBS_AGENT_HOST_ROOT configurado (vazio = nenhuma divergencia).
+	ImageDrift []ImageDrift `json:"imageDrift,omitempty"`
 }
 
 // DockerAPI e o que o coletor precisa do cliente Docker (facilita teste).
@@ -58,7 +64,11 @@ type Collector struct {
 	Logger    *slog.Logger
 	// TLSHosts: host[:porta] a checar (vazio = nao checa).
 	TLSHosts []string
+	// HostRoot: disco do host montado so leitura, para ler o compose de cada container
+	// (vazio = nao confere imagem defasada).
+	HostRoot string
 
+	drift   driftTracker
 	tls     *tlsChecker
 	mu      sync.Mutex
 	prevCPU map[string]CPUUsage
@@ -143,6 +153,9 @@ func (c *Collector) Collect(ctx context.Context) (Snapshot, error) {
 		}
 	}
 	snap.System.Docker.Containers = len(snap.Containers)
+	if c.HostRoot != "" {
+		snap.System.ImageDrift = c.drift.Detect(c.HostRoot, snap.Containers, snap.At)
+	}
 	return snap, nil
 }
 
@@ -163,6 +176,8 @@ func (c *Collector) collectOne(ctx context.Context, item ContainerSummary) (Cont
 		RestartCount:  insp.RestartCount,
 		RestartPolicy: insp.HostConfig.RestartPolicy.Name,
 		StartedAt:     ParseDockerTime(insp.State.StartedAt),
+		image:         insp.Config.Image,
+		composeFiles:  insp.Config.Labels[composeFilesLabel],
 	}
 	if insp.State.Health != nil {
 		s.Health = insp.State.Health.Status

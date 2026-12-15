@@ -49,7 +49,7 @@ export interface SiteLead {
   payloadJson: string
 }
 
-type SiteProductPatch = Partial<
+export type SiteProductPatch = Partial<
   Pick<
     SiteProduct,
     | 'tenantId'
@@ -61,7 +61,6 @@ type SiteProductPatch = Partial<
     | 'imageUrl'
     | 'available'
     | 'visible'
-    | 'price'
     | 'factor'
     | 'type'
     | 'description'
@@ -72,7 +71,10 @@ type SiteProductPatch = Partial<
     | 'isDeleted'
     | 'deletedAt'
   >
->
+> & {
+  // O input de preco envia o texto digitado; normalizeNumber converte.
+  price?: number | string
+}
 
 let productSequence = 0
 let leadSequence = 0

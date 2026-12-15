@@ -1,5 +1,7 @@
 # Estado da implementação — Atendimento WhatsApp
 
+> **Atualização 2026-12-12:** o executor n8n foi removido. O cérebro roda inteiro no Go (tool loop, RAG via `knowledge.search`, mídia nativa) e `OMNI_AI_EXECUTOR` não existe mais. Este documento fica como histórico; o estado vigente está em `back/internal/modules/omnichannel/AGENT.md` ("Cérebro 100% Go").
+
 > **Documento de trabalho, não canônico.** O canônico é [`PLANO_ATENDIMENTO.md`](PLANO_ATENDIMENTO.md);
 > o espelho de fases é `web/app/components/roadmap/data/phases-part7.ts`.
 > Este arquivo existe só para **retomar de onde parou** — apagar quando o piloto P0 fechar.

@@ -35,23 +35,19 @@ defineSlots<{
     :focus="focus"
     :compact="compact"
   >
-    <template #header-actions><slot name="header-actions"></slot></template>
-    <slot></slot>
-    <slot name="before-grid"></slot>
+    <template #header-actions><slot name="header-actions" /></template>
+    <slot />
+    <slot name="before-grid" />
     <div class="app-month-calendar__weekdays">
       <span v-for="label in weekdays" :key="label">{{ label }}</span>
     </div>
     <div class="app-month-calendar__days" role="grid" :aria-label="title">
-      <slot
-        v-for="(day, index) in days"
-        :key="day.dateKey"
-        name="day"
-        :day="day"
-        :index="index"
-      ></slot>
-      <slot name="overlay"></slot>
+      <template v-for="(day, index) in days" :key="day.dateKey">
+        <slot name="day" :day="day" :index="index" />
+      </template>
+      <slot name="overlay" />
     </div>
-    <slot name="after-grid"></slot>
+    <slot name="after-grid" />
   </AppCalendarSurface>
 </template>
 <style scoped>

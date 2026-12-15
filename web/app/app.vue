@@ -1,4 +1,5 @@
 <script setup>
+import { pt_br } from '@nuxt/ui/locale'
 import AppDialogHost from '~/components/ui/AppDialogHost.vue'
 import PwaReloadPrompt from '~/components/pwa/PwaReloadPrompt.vue'
 import AppToastStack from '~/components/ui/AppToastStack.vue'
@@ -59,7 +60,8 @@ nuxtApp.hook('vue:error', () => {
 </script>
 
 <template>
-  <UApp>
+  <!-- Idioma dos componentes do Nuxt UI (calendario, paginacao, etc.). -->
+  <UApp :locale="pt_br">
     <NuxtLayout>
       <NuxtPage />
     </NuxtLayout>

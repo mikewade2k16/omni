@@ -5,13 +5,15 @@ import ConfigAiAgentAdvancedSettings from '~/components/omnichannel/config/Confi
 import ConfigAiRoleModelSelect from '~/components/omnichannel/config/ConfigAiRoleModelSelect.vue'
 import ConfigAiAgentMediaSettings from '~/components/omnichannel/config/ConfigAiAgentMediaSettings.vue'
 import OmniFunnelSetupModal from '~/components/omnichannel/funnel/OmniFunnelSetupModal.vue'
+import ConfigAiAgentSituations from '~/components/omnichannel/config/ConfigAiAgentSituations.vue'
+import ConfigAiAgentPlaybook from '~/components/omnichannel/config/ConfigAiAgentPlaybook.vue'
+import { defaultMediaConfig } from '~/domain/omnichannel/agent-version-defaults'
 import { AI_PROVIDER_LABEL, AI_PROVIDERS, type CalendarAiProvider } from '~/utils/calendar'
 import type {
   OmniAICredential,
   OmniAgentVersion,
   OmniAgentVersionInput,
   OmniFunnelConfig,
-  OmniMediaConfig,
 } from '~/domain/omnichannel/config-types'
 import {
   allFunnelFieldKeys,
@@ -22,6 +24,18 @@ import {
   funnelStageColor,
 } from '~/domain/omnichannel/funnel'
 import { fetchAICredentials } from '~/domain/omnichannel/config-api'
+import {
+  situationsForSave,
+  situationsFromVersion,
+  situationsProblem,
+  type PromptSituationsConfig,
+} from '~/domain/omnichannel/prompt-situations'
+import {
+  playbookForSave,
+  playbookFromVersion,
+  playbookProblem,
+  type PlaybookConfig,
+} from '~/domain/omnichannel/playbook'
 import { useAuthStore } from '~/stores/auth'
 import { createApiRequest } from '~/utils/api-client'
 
@@ -47,26 +61,10 @@ const form = reactive({
   minConfidence: 0.65,
   handoffOnError: true,
   handoffOnLimit: true,
-  mediaConfig: {
-    audio: { enabled: true, provider: 'openai', model: 'whisper-1', maxSeconds: 600 },
-    image: { enabled: true, provider: 'openai', model: 'gpt-4o', maxBytes: 20 * 1024 * 1024 },
-    video: {
-      enabled: false,
-      provider: 'gemini',
-      model: 'gemini-2.5-flash',
-      maxBytes: 60 * 1024 * 1024,
-    },
-    document: {
-      enabled: false,
-      provider: 'gemini',
-      model: 'gemini-2.5-flash',
-      maxBytes: 20 * 1024 * 1024,
-      maxPages: 20,
-    },
-    includeInReply: true,
-    retentionDays: 90,
-  } as OmniMediaConfig,
+  mediaConfig: defaultMediaConfig(),
+  promptSituations: { items: [] } as PromptSituationsConfig,
   funnelConfig: emptyFunnelConfig() as OmniFunnelConfig,
+  playbook: null as PlaybookConfig | null,
 })
 const hydratedVersionId = ref('')
 const funnelEditorOpen = ref(false)
@@ -83,10 +81,13 @@ const runtimeConfig = useRuntimeConfig()
 const api = createApiRequest(runtimeConfig, () => auth.accessToken)
 
 const credentialOptions = computed(() =>
-  credentials.value.map((credential) => ({
-    value: credential.id,
-    label: `${credential.name} · ${AI_PROVIDER_LABEL[credential.provider]} ····${credential.last4}`,
-  })),
+  // O atendimento responde com OpenAI, Gemini ou GLM (allowlist do Go); outras chaves nao entram.
+  credentials.value
+    .filter((credential) => AI_PROVIDERS.some((provider) => provider === credential.provider))
+    .map((credential) => ({
+      value: credential.id,
+      label: `${credential.name} · ${AI_PROVIDER_LABEL[credential.provider]} ····${credential.last4}`,
+    })),
 )
 const activeVersion = computed(
   () => props.versions.find((version) => version.id === props.activeVersionId) || null,
@@ -121,6 +122,10 @@ const createBlockedReason = computed(() => {
   if (!form.systemPrompt.trim()) return 'Informe o prompt principal da IA.'
   const funnelProblem = funnelConfigProblem(form.funnelConfig)
   if (funnelProblem) return `Funil: ${funnelProblem}`
+  const situationProblem = situationsProblem(form.promptSituations)
+  if (situationProblem) return `Situações: ${situationProblem}`
+  const bookProblem = playbookProblem(form.playbook)
+  if (bookProblem) return `Livro de regras: ${bookProblem}`
   for (const role of ['audio', 'image', 'video', 'document'] as const) {
     const config = form.mediaConfig[role]
     if (config?.enabled && (!config.credentialId || !config.model?.trim())) {
@@ -140,6 +145,12 @@ const savedFunnelKeys = computed(() => {
   }
   return [...keys]
 })
+
+const savedSituationKeys = computed(() =>
+  props.versions.flatMap((version) =>
+    situationsFromVersion(version.promptSituations).items.map((item) => item.key),
+  ),
+)
 
 function isActive(version: OmniAgentVersion): boolean {
   return props.activeVersionId === version.id
@@ -174,31 +185,15 @@ function hydrateFromCurrentVersion(): void {
   form.funnelConfig = funnelConfigFromVersion(base.funnelConfig)
   form.mediaConfig = Object.keys(base.mediaConfig || {}).length
     ? base.mediaConfig
-    : {
-        audio: { enabled: true, provider: 'openai', model: 'whisper-1', maxSeconds: 600 },
-        image: { enabled: true, provider: 'openai', model: 'gpt-4o', maxBytes: 20 * 1024 * 1024 },
-        video: {
-          enabled: false,
-          provider: 'gemini',
-          model: 'gemini-2.5-flash',
-          maxBytes: 60 * 1024 * 1024,
-        },
-        document: {
-          enabled: false,
-          provider: 'gemini',
-          model: 'gemini-2.5-flash',
-          maxBytes: 20 * 1024 * 1024,
-          maxPages: 20,
-        },
-        includeInReply: true,
-        retentionDays: 90,
-      }
+    : defaultMediaConfig()
+  form.promptSituations = situationsFromVersion(base.promptSituations)
+  form.playbook = playbookFromVersion(base.playbook)
 }
 
 function onResponseCredentialChange(value: string): void {
   form.responseCredentialId = value
   const selected = credentials.value.find((credential) => credential.id === value)
-  if (selected) form.provider = selected.provider
+  if (selected) form.provider = supportedProvider(selected.provider)
   form.model = ''
 }
 
@@ -232,6 +227,8 @@ function submitConfiguration(): void {
     workflowContractVersion: 'brain.v3',
     mediaConfig: form.mediaConfig,
     funnelConfig: funnelConfigForSave(form.funnelConfig),
+    promptSituations: situationsForSave(form.promptSituations),
+    playbook: playbookForSave(form.playbook),
   })
 }
 </script>
@@ -296,6 +293,20 @@ function submitConfiguration(): void {
         />
       </div>
     </details>
+
+    <ConfigAiAgentSituations
+      v-model="form.promptSituations"
+      :stages="form.funnelConfig.enabled ? form.funnelConfig.stages : []"
+      :saved-keys="savedSituationKeys"
+      :disabled="disabled"
+    />
+
+    <ConfigAiAgentPlaybook
+      v-model="form.playbook"
+      :agent-id="agentId"
+      :version-id="editingVersion?.id || ''"
+      :disabled="disabled"
+    />
 
     <details class="calendar-config__collapse">
       <summary class="calendar-config__collapse-head">Provedor e modelo</summary>

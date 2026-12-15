@@ -35,8 +35,8 @@ type AIToolApprovalView struct {
 	ExpiresAt      time.Time       `json:"expiresAt"`
 }
 
-// CreateAIToolApproval persists the encrypted proposal exactly once. The browser and
-// n8n never receive arguments_ciphertext.
+// CreateAIToolApproval persists the encrypted proposal exactly once. The browser
+// never receives arguments_ciphertext.
 func (s *Store) CreateAIToolApproval(ctx context.Context, binding aiToolBindingExecution, runID, callID, operation, ciphertext string) error {
 	if strings.TrimSpace(ciphertext) == "" || len(ciphertext) > 262144 {
 		return ErrValidation

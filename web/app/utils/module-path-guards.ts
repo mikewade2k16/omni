@@ -21,19 +21,9 @@ export const MODULE_PATH_GUARDS: ModulePathGuard[] = [
   // nas contas is_agency. Enquanto o shell Go nao existir, NENHUMA conta tem o
   // modulo em enabledModules e /omnichannel cai em /perfil por este guard.
   { prefix: '/omnichannel', moduleId: 'omnichannel' },
-  // O workspace de clientes agrega dois modulos independentes. As rotas
-  // especializadas exigem o owner correto; overview/perfil continuam acessiveis
-  // com Customer Data mesmo quando a inteligencia opcional estiver desligada.
-  { prefix: '/inteligencia-clientes/segmentos', moduleId: 'customer_data' },
-  { prefix: '/inteligencia-clientes/fontes', moduleId: 'customer_intelligence' },
-  { prefix: '/inteligencia-clientes/prompts', moduleId: 'customer_intelligence' },
-  { prefix: '/inteligencia-clientes/atendimentos', moduleId: 'customer_intelligence' },
-  { prefix: '/inteligencia-clientes/auditoria', moduleId: 'customer_intelligence' },
-  { prefix: '/inteligencia-clientes/portfolio', moduleId: 'customer_intelligence' },
-  {
-    prefix: '/inteligencia-clientes',
-    anyModuleIds: ['customer_data', 'customer_intelligence'],
-  },
+  // Workspace de dados de clientes (Customer Data). A antiga inteligencia de
+  // clientes foi removida em 2026-12-12; o RAG do cliente vira depois.
+  { prefix: '/inteligencia-clientes', moduleId: 'customer_data' },
   { prefix: '/crm', moduleId: 'crm' },
   { prefix: '/erp', moduleId: 'crm' },
   { prefix: '/site/leads', moduleId: 'site' },

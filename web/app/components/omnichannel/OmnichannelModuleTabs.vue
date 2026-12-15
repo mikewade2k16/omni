@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useAuthStore } from '~/stores/auth'
 
-// Abas fixas do modulo (Conversas · Funil · Automacao), presentes em todas as telas do
+// Abas fixas do modulo (Conversas · Funil · Automacao · Cerebro · Simulador), presentes em todas as telas do
 // omnichannel: ir e voltar entre o chat e o funil e sempre um clique (padrao Kommo/Umbler).
 const auth = useAuthStore()
 const route = useRoute()
@@ -15,6 +15,13 @@ type Tab = {
   label: string
   icon: string
 }
+
+// Mesmas permissoes que o Go exige em GET /v1/omnichannel/brain.
+const BRAIN_PERMISSIONS = [
+  'omnichannel.agents.manage',
+  'omnichannel.settings.manage',
+  'omnichannel.audit.view',
+]
 
 const tabs = computed(() => {
   const items: Tab[] = [
@@ -34,6 +41,22 @@ const tabs = computed(() => {
       icon: 'i-lucide-bot',
     })
   }
+  if (BRAIN_PERMISSIONS.some((key) => auth.effectivePermissionKeys.includes(key))) {
+    items.push({
+      id: 'cerebro',
+      to: { path: '/omnichannel', query: { view: 'cerebro' } },
+      label: 'Cérebro',
+      icon: 'i-lucide-brain',
+    })
+  }
+  if (auth.effectivePermissionKeys.includes('omnichannel.agents.manage')) {
+    items.push({
+      id: 'simulador',
+      to: { path: '/omnichannel', query: { view: 'simulador' } },
+      label: 'Simulador',
+      icon: 'i-lucide-flask-conical',
+    })
+  }
   return items
 })
 
@@ -42,6 +65,8 @@ const currentTab = computed(() => {
   if (path !== '/omnichannel') return ''
   if (route.query.view === 'funil') return 'funil'
   if (route.query.view === 'automacao') return 'automacao'
+  if (route.query.view === 'cerebro') return 'cerebro'
+  if (route.query.view === 'simulador') return 'simulador'
   return 'inbox'
 })
 

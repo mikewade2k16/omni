@@ -358,19 +358,6 @@ func (s *Store) StartAIDispatch(ctx context.Context, accountID, dispatchID strin
 // continua responsavel por descartar uma geracao superada por inbound.
 func (s *Store) WithAIDispatchExternalEffectLease(ctx context.Context, accountID, dispatchID string,
 	generation int64, effect func() error) (bool, error) {
-	return s.withAIDispatchExternalEffectLease(ctx, accountID, dispatchID, generation, false, effect)
-}
-
-// WithAIDispatchExternalEffectLeaseNowait e a variante dos gateways internos chamados pelo n8n.
-// Se um reset exclusivo ja estiver aguardando/adquirido, ela falha fechado sem criar um ciclo
-// HTTP -> banco -> HTTP entre o lease exterior e o gateway.
-func (s *Store) WithAIDispatchExternalEffectLeaseNowait(ctx context.Context, accountID, dispatchID string,
-	generation int64, effect func() error) (bool, error) {
-	return s.withAIDispatchExternalEffectLease(ctx, accountID, dispatchID, generation, true, effect)
-}
-
-func (s *Store) withAIDispatchExternalEffectLease(ctx context.Context, accountID, dispatchID string,
-	generation int64, noWait bool, effect func() error) (bool, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return false, err
@@ -387,11 +374,7 @@ func (s *Store) withAIDispatchExternalEffectLease(ctx context.Context, accountID
 	if err != nil {
 		return false, err
 	}
-	lock := lockHistoryExternalEffectScope
-	if noWait {
-		lock = lockHistoryExternalEffectScopeNowait
-	}
-	if err := lock(ctx, tx, accountID, conversationID, "none"); err != nil {
+	if err := lockHistoryExternalEffectScope(ctx, tx, accountID, conversationID, "none"); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, ErrHistoryResetInvalidated) || isHistoryEffectLockUnavailable(err) {
 			return false, nil
 		}
@@ -436,67 +419,6 @@ func (s *Store) withAIDispatchExternalEffectLease(ctx context.Context, accountID
 // callback terminar.
 func (s *Store) AIDispatchExternalEffectAllowed(ctx context.Context, accountID, dispatchID string, generation int64) (bool, error) {
 	return s.WithAIDispatchExternalEffectLease(ctx, accountID, dispatchID, generation, nil)
-}
-
-// WithAIIntelligenceAcceptanceLease protege o bridge de aceite depois que o dispatch ja foi
-// completado. Ele nao pode reutilizar o gate de processing: o evento nasce justamente no commit
-// que muda o dispatch para completed. Reset-first incrementa ai_generation e oculta as mensagens,
-// fazendo a revalidacao abaixo falhar antes do callback.
-func (s *Store) WithAIIntelligenceAcceptanceLease(ctx context.Context, accountID, dispatchID string,
-	generation int64, effect func() error) (bool, error) {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return false, err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	var conversationID string
-	err = tx.QueryRow(ctx, `select conversation_id::text from messaging.ai_dispatches
-		where account_id=$1::uuid and id=$2::uuid and generation=$3`,
-		accountID, dispatchID, generation).Scan(&conversationID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	if err := lockHistoryExternalEffectScope(ctx, tx, accountID, conversationID, "none"); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, ErrHistoryResetInvalidated) {
-			return false, nil
-		}
-		return false, err
-	}
-	var allowed bool
-	err = tx.QueryRow(ctx, `select exists (
-		select 1 from messaging.ai_dispatches dispatch
-		join messaging.conversations conversation
-		  on conversation.account_id=dispatch.account_id and conversation.id=dispatch.conversation_id
-		where dispatch.account_id=$1::uuid and dispatch.id=$2::uuid
-		  and dispatch.generation=$3 and dispatch.status='completed'
-		  and conversation.ai_generation=dispatch.generation
-		  and cardinality(dispatch.message_ids)>0
-		  and not exists (
-			select 1 from unnest(dispatch.message_ids) captured(message_id)
-			where not exists (
-				select 1 from messaging.messages history_message
-				where history_message.account_id=dispatch.account_id
-				  and history_message.conversation_id=dispatch.conversation_id
-				  and history_message.id=captured.message_id`+
-		s.historyVisibleMessagePredicate("history_message", "conversation")+`
-			)
-		  )
-	)`, accountID, dispatchID, generation).Scan(&allowed)
-	if err != nil || !allowed {
-		return allowed, err
-	}
-	if effect != nil {
-		if err := effect(); err != nil {
-			return true, err
-		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return true, err
-	}
-	return true, nil
 }
 
 func (s *Store) RequeueAIDispatch(ctx context.Context, accountID, dispatchID, code string) (bool, error) {

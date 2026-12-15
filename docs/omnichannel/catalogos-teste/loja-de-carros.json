@@ -1,0 +1,95 @@
+{
+  "name": "Loja de carros (teste)",
+  "items": [
+    {
+      "id": "c01",
+      "name": "Hatch 1.0 Flex 2022",
+      "category": "Hatch",
+      "price": 68900,
+      "stock": 2,
+      "description": "Manual, 38 mil km, único dono, revisões na concessionária.",
+      "url": "https://exemplo.test/veiculo/c01"
+    },
+    {
+      "id": "c02",
+      "name": "Hatch 1.0 Turbo Automático 2023",
+      "category": "Hatch",
+      "price": 94900,
+      "stock": 1,
+      "description": "Automático, 21 mil km, central multimídia.",
+      "url": "https://exemplo.test/veiculo/c02"
+    },
+    {
+      "id": "c03",
+      "name": "Sedan 1.6 Automático 2021",
+      "category": "Sedan",
+      "price": 89900,
+      "stock": 3,
+      "description": "Automático, 45 mil km, porta-malas de 520 litros.",
+      "url": "https://exemplo.test/veiculo/c03"
+    },
+    {
+      "id": "c04",
+      "name": "Sedan Híbrido 2024",
+      "category": "Sedan",
+      "price": 184900,
+      "stock": 0,
+      "description": "Híbrido, 9 mil km, consumo de 18 km/l na cidade.",
+      "url": "https://exemplo.test/veiculo/c04"
+    },
+    {
+      "id": "c05",
+      "name": "SUV Compacto 1.3 Turbo 2023",
+      "category": "SUV",
+      "price": 129900,
+      "stock": 2,
+      "description": "Automático, 18 mil km, 6 airbags.",
+      "url": "https://exemplo.test/veiculo/c05"
+    },
+    {
+      "id": "c06",
+      "name": "SUV Médio 2.0 Diesel 4x4 2022",
+      "category": "SUV",
+      "price": 239900,
+      "stock": 1,
+      "description": "Diesel, 4x4, 52 mil km, 7 lugares.",
+      "url": "https://exemplo.test/veiculo/c06"
+    },
+    {
+      "id": "c07",
+      "name": "Picape Compacta 1.4 2021",
+      "category": "Picape",
+      "price": 84900,
+      "stock": 2,
+      "description": "Cabine simples, 60 mil km, caçamba de 1.000 litros.",
+      "url": "https://exemplo.test/veiculo/c07"
+    },
+    {
+      "id": "c08",
+      "name": "Picape Média 2.8 Diesel 2023",
+      "category": "Picape",
+      "price": 279900,
+      "stock": 0,
+      "description": "Cabine dupla, automática, 30 mil km.",
+      "url": "https://exemplo.test/veiculo/c08"
+    },
+    {
+      "id": "c09",
+      "name": "Elétrico Compacto 2024",
+      "category": "Elétrico",
+      "price": 149900,
+      "stock": 1,
+      "description": "Autonomia de 300 km, carregador de parede incluso.",
+      "url": "https://exemplo.test/veiculo/c09"
+    },
+    {
+      "id": "c10",
+      "name": "Hatch 1.0 2019 Entrada",
+      "category": "Hatch",
+      "price": 49900,
+      "stock": 4,
+      "description": "Manual, 82 mil km, ótimo primeiro carro.",
+      "url": "https://exemplo.test/veiculo/c10"
+    }
+  ]
+}

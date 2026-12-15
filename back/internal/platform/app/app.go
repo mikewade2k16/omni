@@ -26,7 +26,6 @@ import (
 	"github.com/mikewade2k16/lista-da-vez/back/internal/modules/crm/catalog"
 	"github.com/mikewade2k16/lista-da-vez/back/internal/modules/crm/erp"
 	"github.com/mikewade2k16/lista-da-vez/back/internal/modules/customerdata"
-	"github.com/mikewade2k16/lista-da-vez/back/internal/modules/customerintelligence"
 	"github.com/mikewade2k16/lista-da-vez/back/internal/modules/finance"
 	"github.com/mikewade2k16/lista-da-vez/back/internal/modules/knowledge"
 	metaads "github.com/mikewade2k16/lista-da-vez/back/internal/modules/meta_ads"
@@ -384,7 +383,6 @@ func BuildHTTPHandler(ctx context.Context, bg *background.Group, cfg config.Conf
 				"bi",
 				"users",
 				"customer_data",
-				"customer_intelligence",
 			},
 			"tenantMode":    "owner-is-client",
 			"coreV2Enabled": cfg.CoreV2Enabled,
@@ -737,35 +735,13 @@ func BuildHTTPHandler(ctx context.Context, bg *background.Group, cfg config.Conf
 		// realtimeService transporta scripts:account:{id} e as travas por célula (presença).
 		registry.MustRegister(tools.New(tools.WithScriptPublisher(realtimeService), tools.WithScriptLocks(realtimeService)))
 		// Customer Data e a fonte deterministica de subjects, relacionamentos,
-		// identidades, consentimentos, interacoes offline e segmentos. Customer
-		// Intelligence consome apenas suas fachadas e mantem fatos derivados,
-		// fontes, prompts por processo, runs e recomendacoes em schema proprio.
+		// identidades, consentimentos, interacoes offline e segmentos.
 		customerDataModule := customerdata.New()
 		registry.MustRegister(customerDataModule)
-		intelligenceScope := customerIntelligenceScopeAdapter{pool: pool}
-		intelligenceRelationshipScope := customerIntelligenceRelationshipScopeAdapter{
-			service: func() *customerdata.Service { return customerDataModule.Service() },
-		}
-		var customerIntelligenceModule *customerintelligence.Module
-		customerIntelligenceBridge := omnichannelCustomerIntelligenceAdapter{
-			customerData: func() *customerdata.Service { return customerDataModule.Service() },
-			runtime: func() customerintelligence.Runtime {
-				if customerIntelligenceModule == nil {
-					return nil
-				}
-				return customerIntelligenceModule.Runtime()
-			},
-		}
 		customerDataIngestBridge := omnichannelCustomerDataIngestAdapter{
 			source: postgresOmnichannelCustomerDataSourceReader{pool: pool},
 			customerData: func() customerDataRelationshipResolver {
 				return customerDataModule.Service()
-			},
-			customerIntelligence: func() customerIntelligenceSourceEventTrigger {
-				if customerIntelligenceModule == nil {
-					return nil
-				}
-				return customerIntelligenceModule.Service()
 			},
 		}
 		// omnichannel: atendimento WhatsApp (inbox + setores/filas + triagem IA),
@@ -780,7 +756,6 @@ func BuildHTTPHandler(ctx context.Context, bg *background.Group, cfg config.Conf
 		omnichannelModule = omnichannel.New(
 			omnichannel.WithSecretBox(omnichannelSecretBox),
 			omnichannel.WithPublisher(realtimeService),
-			omnichannel.WithCustomerIntelligence(customerIntelligenceBridge),
 			omnichannel.WithCustomerDataIngest(customerDataIngestBridge),
 			omnichannel.WithAutomationClientCatalog(omnichannelClientCatalogAdapter{service: tenantService}),
 			omnichannel.WithAutomationBusinessContext(omnichannelCalendarContextAdapter{
@@ -803,58 +778,9 @@ func BuildHTTPHandler(ctx context.Context, bg *background.Group, cfg config.Conf
 			service:  func() *omnichannel.Service { return omnichannelModule.Service() },
 		}
 		bg.Go(ctx, "omnichannel_health_collector", omnichannelHealth.run)
-		customerIntelligenceModule = customerintelligence.New(
-			customerintelligence.WithSecretBox(omnichannelSecretBox),
-			customerintelligence.WithModuleClientScopeAuthorizer(intelligenceScope),
-			customerintelligence.WithModuleRelationshipScopeAuthorizer(intelligenceRelationshipScope),
-			customerintelligence.WithModulePortfolioScopeAuthorizer(intelligenceScope),
-			customerintelligence.WithModuleSourceAdapter(
-				"manual.offline",
-				customerDataOfflineSourceAdapter{
-					service: func() *customerdata.Service { return customerDataModule.Service() },
-				},
-			),
-			customerintelligence.WithModuleSourceAdapter(
-				"omnichannel",
-				omnichannelSourceAdapter{
-					customerData: func() *customerdata.Service { return customerDataModule.Service() },
-					omnichannel:  func() *omnichannel.Service { return omnichannelModule.Service() },
-				},
-			),
-			customerintelligence.WithModuleSourceAdapter(
-				"calendar.client_profile",
-				calendarClientProfileSourceAdapter{
-					calendar: func() calendarBusinessContextReader {
-						return calendarModule.Service()
-					},
-				},
-			),
-			customerintelligence.WithModuleSourceAdapter(
-				"erp",
-				erpSourceAdapter{
-					customerData: func() customerDataSourceEvidenceReader {
-						return customerDataModule.Service()
-					},
-					erp: func() erpCustomerEvidenceReader { return erpService },
-				},
-			),
-			customerintelligence.WithModuleSourceAdapter(
-				"site",
-				siteSourceAdapter{
-					customerData: func() customerDataSourceEvidenceReader {
-						return customerDataModule.Service()
-					},
-					site: func() siteCustomerEvidenceReader { return siteService },
-				},
-			),
-			customerintelligence.WithModuleSourceAdapter(
-				"bi.perola",
-				biPerolaSourceAdapter{
-					bi: func() biCustomerIntelligenceHealthReader { return biService },
-				},
-			),
-		)
-		registry.MustRegister(customerIntelligenceModule)
+		// WhatsApp do robo da Automacao (sessao da WAHA) para a observabilidade (60 s).
+		automationHealth := &automationHealthCollector{pool: pool, logger: logger, service: automationModule.Service}
+		bg.Go(ctx, "automation_health_collector", automationHealth.run)
 		// social_publishing: agendamento e analytics de publicacoes organicas.
 		// O piloto e isolado do Calendar/Crow Assistant; a credencial Instagram usa
 		// o mesmo secretbox canonico da plataforma e nunca retorna ao frontend.
@@ -1012,11 +938,7 @@ func moduleGatingRules() []httpapi.ModulePathRule {
 		// tools (encurtador + QR). So o painel /v1/tools e gateado; os redirects
 		// publicos /s/{slug} e /q/{slug} NAO estao aqui (sao abertos).
 		{Prefix: "/v1/tools", ModuleID: "tools"},
-		// Customer Data e Intelligence possuem gates independentes: o perfil
-		// deterministico continua operacional sem IA, enquanto a Inteligencia
-		// depende do modulo de dados no catalogo e no AdminService.
 		{Prefix: "/v1/customer-data", ModuleID: "customer_data"},
-		{Prefix: "/v1/customer-intelligence", ModuleID: "customer_intelligence"},
 		// omnichannel (atendimento WhatsApp). platform_admin tem bypass; contas sem o
 		// modulo habilitado levam 403 module_disabled. So o painel /v1/omnichannel e
 		// gateado: o webhook inbound (/v1/webhooks/*, F4) e o runtime NAO entram aqui —

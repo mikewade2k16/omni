@@ -49,6 +49,16 @@ export function getApiErrorMessage(error, fallbackMessage) {
   return `${baseMessage} (${detailCause})`
 }
 
+// Status HTTP de um erro do $fetch (ou 0 quando nao veio de resposta HTTP).
+export function getApiErrorStatus(error: unknown): number {
+  const source = (error || {}) as {
+    statusCode?: number
+    status?: number
+    response?: { status?: number }
+  }
+  return Number(source.statusCode ?? source.status ?? source.response?.status ?? 0)
+}
+
 export function getApiBase(runtimeConfig) {
   if (import.meta.server) {
     return runtimeConfig.apiInternalBase || runtimeConfig.public.apiBase
@@ -74,7 +84,13 @@ export function getWebSocketBase(runtimeConfig) {
 // Limiar em ms a partir do qual uma requisicao aciona o loading global.
 // Requests mais curtos nao ativam o overlay para evitar flicker.
 const LOADING_THRESHOLD_MS = 200
-const inflightGetRequests = new Map<string, Promise<unknown>>()
+// Corpo JSON devolvido pela API. O cliente nao conhece o formato de cada rota: os modulos
+// de dominio (app/domain/*) tipam o que leem. Sem isto o retorno vira `unknown` em todo
+// call-site legado.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type ApiResponseBody = any
+
+const inflightGetRequests = new Map<string, Promise<ApiResponseBody>>()
 
 function dedupeHeadersKey(headers) {
   return JSON.stringify(
@@ -292,7 +308,10 @@ export function notifyUnauthorized(path: string) {
 }
 
 export function createApiRequest(runtimeConfig, getAccessToken = null) {
-  return function apiRequest(path: string, options: ApiRequestOptions = {}) {
+  return function apiRequest(
+    path: string,
+    options: ApiRequestOptions = {},
+  ): Promise<ApiResponseBody> {
     const headers = applyIdentityHeaders({ ...(options.headers || {}) }, getAccessToken)
     const normalizedMethod = String(options.method || 'GET').toUpperCase()
 

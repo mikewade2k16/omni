@@ -1,0 +1,140 @@
+{
+  "name": "Loja de roupas (teste)",
+  "items": [
+    {
+      "id": "r01",
+      "name": "Tênis de Corrida Leve",
+      "category": "Calçados",
+      "price": 299.9,
+      "stock": 8,
+      "description": "Amortecimento médio, ideal para treinos de até 10 km. Numeração 34 a 44.",
+      "url": "https://exemplo.test/produto/r01"
+    },
+    {
+      "id": "r02",
+      "name": "Tênis de Corrida Pro",
+      "category": "Calçados",
+      "price": 549.9,
+      "stock": 0,
+      "description": "Placa de propulsão, para provas e treinos rápidos. Numeração 36 a 43.",
+      "url": "https://exemplo.test/produto/r02"
+    },
+    {
+      "id": "r03",
+      "name": "Tênis de Caminhada Conforto",
+      "category": "Calçados",
+      "price": 219.9,
+      "stock": 12,
+      "description": "Solado macio, para uso diário e caminhadas longas.",
+      "url": "https://exemplo.test/produto/r03"
+    },
+    {
+      "id": "r04",
+      "name": "Sandália Casual Couro",
+      "category": "Calçados",
+      "price": 159.9,
+      "stock": 5,
+      "description": "Couro legítimo, palmilha anatômica.",
+      "url": "https://exemplo.test/produto/r04"
+    },
+    {
+      "id": "r05",
+      "name": "Camiseta Dry Fit",
+      "category": "Roupas esportivas",
+      "price": 79.9,
+      "stock": 30,
+      "description": "Tecido que seca rápido, cores preta, branca e azul. P ao GG.",
+      "url": "https://exemplo.test/produto/r05"
+    },
+    {
+      "id": "r06",
+      "name": "Legging Compressão",
+      "category": "Roupas esportivas",
+      "price": 129.9,
+      "stock": 14,
+      "description": "Cintura alta, não fica transparente. P ao G.",
+      "url": "https://exemplo.test/produto/r06"
+    },
+    {
+      "id": "r07",
+      "name": "Jaqueta Corta-vento",
+      "category": "Roupas esportivas",
+      "price": 239.9,
+      "stock": 3,
+      "description": "Leve, dobra no bolso, resistente a garoa.",
+      "url": "https://exemplo.test/produto/r07"
+    },
+    {
+      "id": "r08",
+      "name": "Vestido Midi Floral",
+      "category": "Moda feminina",
+      "price": 189.9,
+      "stock": 6,
+      "description": "Viscose, estampa floral, P ao G.",
+      "url": "https://exemplo.test/produto/r08"
+    },
+    {
+      "id": "r09",
+      "name": "Vestido Longo Festa",
+      "category": "Moda feminina",
+      "price": 389.9,
+      "stock": 2,
+      "description": "Crepe com fenda lateral, para casamentos e formaturas.",
+      "url": "https://exemplo.test/produto/r09"
+    },
+    {
+      "id": "r10",
+      "name": "Calça Jeans Reta",
+      "category": "Moda masculina",
+      "price": 199.9,
+      "stock": 10,
+      "description": "Jeans com elastano, lavagem escura, 38 ao 48.",
+      "url": "https://exemplo.test/produto/r10"
+    },
+    {
+      "id": "r11",
+      "name": "Camisa Social Slim",
+      "category": "Moda masculina",
+      "price": 149.9,
+      "stock": 0,
+      "description": "Algodão, não amassa fácil, branca e azul clara.",
+      "url": "https://exemplo.test/produto/r11"
+    },
+    {
+      "id": "r12",
+      "name": "Blazer Linho",
+      "category": "Moda masculina",
+      "price": 459.9,
+      "stock": 4,
+      "description": "Linho misto, ótimo para eventos de dia.",
+      "url": "https://exemplo.test/produto/r12"
+    },
+    {
+      "id": "r13",
+      "name": "Bolsa Tiracolo Couro",
+      "category": "Acessórios",
+      "price": 279.9,
+      "stock": 7,
+      "description": "Couro legítimo, alça regulável.",
+      "url": "https://exemplo.test/produto/r13"
+    },
+    {
+      "id": "r14",
+      "name": "Boné Esportivo",
+      "category": "Acessórios",
+      "price": 59.9,
+      "stock": 25,
+      "description": "Aba curva, tecido respirável.",
+      "url": "https://exemplo.test/produto/r14"
+    },
+    {
+      "id": "r15",
+      "name": "Meia Kit 3 Pares Corrida",
+      "category": "Acessórios",
+      "price": 49.9,
+      "stock": 40,
+      "description": "Cano curto, reforço no calcanhar.",
+      "url": "https://exemplo.test/produto/r15"
+    }
+  ]
+}

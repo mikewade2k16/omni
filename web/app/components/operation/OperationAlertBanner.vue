@@ -12,7 +12,7 @@ const alertsStore = useAlertsStore()
 const operationsStore = useOperationsStore()
 const respondingAlertId = ref('')
 const nowMs = ref(Date.now())
-let timerId: ReturnType<typeof window.setInterval> | null = null
+let timerId: number | null = null
 
 function getAlertStyle(alert: Record<string, any>) {
   return alertBannerStyle(alert.colorTheme || 'amber')

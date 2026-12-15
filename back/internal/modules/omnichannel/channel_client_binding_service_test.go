@@ -83,16 +83,13 @@ func (f *bindingRepoFake) ListChannelClientBindingExceptions(context.Context, st
 }
 func (f *bindingRepoFake) GetChannelClientBindingPolicy(context.Context, string) (ChannelClientBindingPolicyView, error) {
 	return ChannelClientBindingPolicyView{
-		ChannelBindingMode: "shadow", CustomerIntelligenceMode: "off",
-		CustomerIntelligenceFailurePolicy: "retry_then_handoff", Revision: 1,
+		ChannelBindingMode: "shadow", Revision: 1,
 	}, nil
 }
 func (f *bindingRepoFake) UpdateChannelClientBindingPolicy(_ context.Context, _ string, in ChannelClientBindingPolicyInput) (ChannelClientBindingPolicyView, error) {
 	return ChannelClientBindingPolicyView{
-		ChannelBindingMode:                in.ChannelBindingMode,
-		CustomerIntelligenceMode:          in.CustomerIntelligenceMode,
-		CustomerIntelligenceFailurePolicy: in.CustomerIntelligenceFailurePolicy,
-		Revision:                          in.ExpectedRevision + 1,
+		ChannelBindingMode: in.ChannelBindingMode,
+		Revision:           in.ExpectedRevision + 1,
 	}, nil
 }
 func (f *bindingRepoFake) CreateChannelClientBindingRepairPreview(context.Context, string, auth.Principal, ChannelClientBindingRepairPreviewInput, string) (ChannelClientBindingRepairJobView, error) {
@@ -208,62 +205,22 @@ func TestChannelClientBindingPolicyIsPanelConfigurableButClosed(t *testing.T) {
 		bindingClientCatalogFake{},
 	)
 	out, err := svc.UpdatePolicy(context.Background(), bindingTestAccount, auth.Principal{}, ChannelClientBindingPolicyInput{
-		ChannelBindingMode:                " ENFORCED ",
-		CustomerIntelligenceMode:          " SHADOW ",
-		CustomerIntelligenceFailurePolicy: " RETRY_THEN_HANDOFF ",
-		ExpectedRevision:                  3,
+		ChannelBindingMode: " ENFORCED ",
+		ExpectedRevision:   3,
 	})
 	if err != nil {
 		t.Fatalf("UpdatePolicy: %v", err)
 	}
-	if out.ChannelBindingMode != "enforced" ||
-		out.CustomerIntelligenceMode != "shadow" ||
-		out.CustomerIntelligenceFailurePolicy != "retry_then_handoff" ||
-		out.Revision != 4 {
+	if out.ChannelBindingMode != "enforced" || out.Revision != 4 {
 		t.Fatalf("policy inesperada: %#v", out)
 	}
 
 	_, err = svc.UpdatePolicy(context.Background(), bindingTestAccount, auth.Principal{}, ChannelClientBindingPolicyInput{
-		ChannelBindingMode:                "prompt_decides",
-		CustomerIntelligenceMode:          "on",
-		CustomerIntelligenceFailurePolicy: "legacy_fallback",
-		ExpectedRevision:                  4,
+		ChannelBindingMode: "prompt_decides",
+		ExpectedRevision:   4,
 	})
 	if !errors.Is(err, ErrValidation) {
 		t.Fatalf("modo fora do enum deveria falhar: %v", err)
 	}
 
-	_, err = svc.UpdatePolicy(context.Background(), bindingTestAccount, auth.Principal{}, ChannelClientBindingPolicyInput{
-		ChannelBindingMode:                "shadow",
-		CustomerIntelligenceMode:          "on",
-		CustomerIntelligenceFailurePolicy: "prompt_decides",
-		ExpectedRevision:                  4,
-	})
-	if !errors.Is(err, ErrValidation) {
-		t.Fatalf("failure policy fora do enum deveria falhar: %v", err)
-	}
-}
-
-func TestChannelClientBindingPolicyDefaultsFailurePolicyForRollingClients(t *testing.T) {
-	svc := NewChannelClientBindingService(
-		&bindingRepoFake{},
-		&bindingPermissionFake{},
-		bindingClientCatalogFake{},
-	)
-	out, err := svc.UpdatePolicy(
-		context.Background(),
-		bindingTestAccount,
-		auth.Principal{},
-		ChannelClientBindingPolicyInput{
-			ChannelBindingMode:       "shadow",
-			CustomerIntelligenceMode: "off",
-			ExpectedRevision:         1,
-		},
-	)
-	if err != nil {
-		t.Fatalf("UpdatePolicy: %v", err)
-	}
-	if out.CustomerIntelligenceFailurePolicy != "retry_then_handoff" {
-		t.Fatalf("default inesperado: %#v", out)
-	}
 }

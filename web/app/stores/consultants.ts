@@ -400,7 +400,7 @@ export const useConsultantsStore = defineStore('consultants', () => {
         [isAuthenticated, tenantId, storeCount],
         [previousAuthenticated, previousTenantId, previousStoreCount],
       ) => {
-        if (!isAuthenticated || !tenantId || storeCount < 1) {
+        if (!isAuthenticated || !tenantId || Number(storeCount) < 1) {
           clearIntegratedView()
           return
         }

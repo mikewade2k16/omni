@@ -34,23 +34,10 @@ describe('customer intelligence module route guards', () => {
     })
   })
 
-  it('requires the owner module on specialized routes', () => {
+  it('gates the customer data workspace by its own module', () => {
     const segments = guards.findModulePathGuard('/inteligencia-clientes/segmentos')
-    const prompts = guards.findModulePathGuard('/inteligencia-clientes/prompts')
     expect(segments).toMatchObject({ moduleId: 'customer_data' })
-    expect(prompts).toMatchObject({ moduleId: 'customer_intelligence' })
-    expect(guards.isModulePathGuardEnabled(segments!, new Set(['customer_intelligence']))).toBe(
-      false,
-    )
-  })
-
-  it('allows the overview with either independent module', () => {
-    const overview = guards.findModulePathGuard('/inteligencia-clientes')
-    expect(overview?.anyModuleIds).toEqual(['customer_data', 'customer_intelligence'])
-    expect(guards.isModulePathGuardEnabled(overview!, new Set(['customer_data']))).toBe(true)
-    expect(guards.isModulePathGuardEnabled(overview!, new Set(['customer_intelligence']))).toBe(
-      true,
-    )
-    expect(guards.isModulePathGuardEnabled(overview!, new Set())).toBe(false)
+    expect(guards.isModulePathGuardEnabled(segments!, new Set(['customer_data']))).toBe(true)
+    expect(guards.isModulePathGuardEnabled(segments!, new Set())).toBe(false)
   })
 })

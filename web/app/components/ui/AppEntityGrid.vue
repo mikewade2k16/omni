@@ -3,12 +3,13 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Search, SlidersHorizontal } from 'lucide-vue-next'
 
 const props = defineProps({
+  // Linhas e colunas sao livres (cada tela tem seu formato); o tipo vai para os slots.
   columns: {
-    type: Array,
+    type: /** @type {import('vue').PropType<Array<Record<string, any>>>} */ (Array),
     default: () => [],
   },
   rows: {
-    type: Array,
+    type: /** @type {import('vue').PropType<Array<any>>} */ (Array),
     default: () => [],
   },
   rowKey: {
@@ -299,7 +300,7 @@ onBeforeUnmount(() => {
         </label>
 
         <div class="app-entity-grid__filters">
-          <slot name="toolbar-filters"></slot>
+          <slot name="toolbar-filters" />
         </div>
       </div>
 
@@ -345,7 +346,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <slot name="toolbar-actions"></slot>
+        <slot name="toolbar-actions" />
       </div>
     </header>
 
@@ -380,7 +381,7 @@ onBeforeUnmount(() => {
         <div v-else-if="!rows.length" class="app-entity-grid__empty-state">
           <strong>{{ emptyTitle }}</strong>
           <span>{{ emptyText }}</span>
-          <slot name="empty"></slot>
+          <slot name="empty" />
         </div>
 
         <div v-else class="app-entity-grid__body">

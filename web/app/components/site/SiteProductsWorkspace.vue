@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { SiteProductPatch } from '~/stores/site'
 import { computed, reactive, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 
@@ -6,7 +7,7 @@ import AppDetailDialog from '~/components/ui/AppDetailDialog.vue'
 import AppEntityGrid from '~/components/ui/AppEntityGrid.vue'
 import AppSelectField from '~/components/ui/AppSelectField.vue'
 import AppToggleSwitch from '~/components/ui/AppToggleSwitch.vue'
-import { useSiteStore, type SiteProduct } from '~/stores/site'
+import { useSiteStore } from '~/stores/site'
 import { useUiStore } from '~/stores/ui'
 
 const siteStore = useSiteStore()
@@ -182,7 +183,7 @@ function formatDateTime(value: string) {
   return date.toLocaleString('pt-BR')
 }
 
-function updateProduct(productId: string, patch: Partial<SiteProduct>) {
+function updateProduct(productId: string, patch: SiteProductPatch) {
   const result = siteStore.updateProduct(productId, patch)
   if (!result.ok) {
     ui.error(result.message || 'Nao foi possivel atualizar o produto.')

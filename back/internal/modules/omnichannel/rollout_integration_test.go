@@ -169,7 +169,7 @@ func TestRolloutKillSwitchIntegration(t *testing.T) {
 	if err := pool.QueryRow(ctx, `select count(*) from messaging.rollout_changes where account_id=$1::uuid`, account).Scan(&changes); err != nil || changes != 2 {
 		t.Fatalf("changes=%d err=%v", changes, err)
 	}
-	health, err := NewOperationalService(store, false).Health(ctx, account, actor)
+	health, err := NewOperationalService(store).Health(ctx, account, actor)
 	if err != nil || health.Bindings.Mismatches != 0 || health.Database.Status != "ok" {
 		t.Fatalf("health=%+v err=%v", health, err)
 	}

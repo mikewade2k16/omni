@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/mikewade2k16/lista-da-vez/back/internal/modules/customerdata"
-	"github.com/mikewade2k16/lista-da-vez/back/internal/modules/customerintelligence"
 	"github.com/mikewade2k16/lista-da-vez/back/internal/modules/omnichannel"
 )
 
@@ -29,19 +28,6 @@ type customerDataRelationshipResolverStub struct {
 	requests []customerdata.ResolveRelationshipRequest
 	result   customerdata.ResolveRelationshipResult
 	err      error
-}
-
-type customerIntelligenceSourceEventTriggerStub struct {
-	requests []customerintelligence.SourceEventRequest
-	err      error
-}
-
-func (stub *customerIntelligenceSourceEventTriggerStub) TriggerSourceEvent(
-	_ context.Context,
-	request customerintelligence.SourceEventRequest,
-) (customerintelligence.SourceEventResult, error) {
-	stub.requests = append(stub.requests, request)
-	return customerintelligence.SourceEventResult{MatchedConfigs: 1, CreatedRuns: 1}, stub.err
 }
 
 func (stub *customerDataRelationshipResolverStub) ResolveRelationship(
@@ -78,14 +64,10 @@ func TestOmnichannelCustomerDataIngestAdapterIsIdempotentByClientAndContact(t *t
 	resolver := &customerDataRelationshipResolverStub{result: customerdata.ResolveRelationshipResult{
 		Status: "created", SubjectID: "subject", RelationshipID: "relationship",
 	}}
-	trigger := &customerIntelligenceSourceEventTriggerStub{}
 	adapter := omnichannelCustomerDataIngestAdapter{
 		source: source,
 		customerData: func() customerDataRelationshipResolver {
 			return resolver
-		},
-		customerIntelligence: func() customerIntelligenceSourceEventTrigger {
-			return trigger
 		},
 	}
 	event := customerDataAdapterEvent()
@@ -100,12 +82,6 @@ func TestOmnichannelCustomerDataIngestAdapterIsIdempotentByClientAndContact(t *t
 	}
 	if len(resolver.requests) != 2 {
 		t.Fatalf("resolve calls = %d", len(resolver.requests))
-	}
-	if len(trigger.requests) != 2 ||
-		trigger.requests[0].EventID != event.EventID ||
-		trigger.requests[0].RelationshipID != "relationship" ||
-		trigger.requests[0].SourceKey != "omnichannel" {
-		t.Fatalf("unexpected source events: %#v", trigger.requests)
 	}
 	first, replay := resolver.requests[0], resolver.requests[1]
 	if first.RequestID != replay.RequestID ||
@@ -123,31 +99,6 @@ func TestOmnichannelCustomerDataIngestAdapterIsIdempotentByClientAndContact(t *t
 		first.Identities[0].Value != "5511999999999" ||
 		first.Identities[0].VerificationStatus != "verified" {
 		t.Fatalf("unexpected identities: %#v", first.Identities)
-	}
-}
-
-func TestOmnichannelCustomerDataIngestAdapterRetriesSourceTriggerFailure(t *testing.T) {
-	t.Parallel()
-	source := &customerDataSourceReaderStub{source: omnichannelCustomerDataSource{
-		DisplayName: "Maria", Phone: "5511999999999",
-	}}
-	resolver := &customerDataRelationshipResolverStub{result: customerdata.ResolveRelationshipResult{
-		Status: "resolved", SubjectID: "subject", RelationshipID: "relationship",
-	}}
-	triggerErr := errors.New("source trigger unavailable")
-	trigger := &customerIntelligenceSourceEventTriggerStub{err: triggerErr}
-	adapter := omnichannelCustomerDataIngestAdapter{
-		source: source,
-		customerData: func() customerDataRelationshipResolver {
-			return resolver
-		},
-		customerIntelligence: func() customerIntelligenceSourceEventTrigger {
-			return trigger
-		},
-	}
-	err := adapter.ResolveInboundRelationship(context.Background(), customerDataAdapterEvent())
-	if !errors.Is(err, triggerErr) {
-		t.Fatalf("expected trigger failure for worker retry, got %v", err)
 	}
 }
 
@@ -192,7 +143,6 @@ func TestCustomerDataIdentityInputsUseProviderVerifiedIdentity(t *testing.T) {
 }
 
 var (
-	_ omnichannelCustomerDataSourceReader    = (*customerDataSourceReaderStub)(nil)
-	_ customerDataRelationshipResolver       = (*customerDataRelationshipResolverStub)(nil)
-	_ customerIntelligenceSourceEventTrigger = (*customerIntelligenceSourceEventTriggerStub)(nil)
+	_ omnichannelCustomerDataSourceReader = (*customerDataSourceReaderStub)(nil)
+	_ customerDataRelationshipResolver    = (*customerDataRelationshipResolverStub)(nil)
 )

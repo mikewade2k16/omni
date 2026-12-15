@@ -17,6 +17,8 @@ export type ErpGridColumn = {
   align: string
   locked?: boolean
   sortable?: boolean
+  // false: coluna comeca escondida (o usuario pode exibir pelo gerenciador de colunas).
+  defaultVisible?: boolean
 }
 
 export type ErpTab = {

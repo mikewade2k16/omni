@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mikewade2k16/lista-da-vez/back/internal/modules/customerdata"
-	"github.com/mikewade2k16/lista-da-vez/back/internal/modules/customerintelligence"
 	"github.com/mikewade2k16/lista-da-vez/back/internal/modules/omnichannel"
 )
 
@@ -21,13 +20,6 @@ type customerDataRelationshipResolver interface {
 		context.Context,
 		customerdata.ResolveRelationshipRequest,
 	) (customerdata.ResolveRelationshipResult, error)
-}
-
-type customerIntelligenceSourceEventTrigger interface {
-	TriggerSourceEvent(
-		context.Context,
-		customerintelligence.SourceEventRequest,
-	) (customerintelligence.SourceEventResult, error)
 }
 
 type omnichannelCustomerDataSource struct {
@@ -129,9 +121,8 @@ func (reader postgresOmnichannelCustomerDataSourceReader) ReadInboundCustomerDat
 // Omnichannel source of truth and delegates all matching/creation policy to
 // Customer Data.
 type omnichannelCustomerDataIngestAdapter struct {
-	source               omnichannelCustomerDataSourceReader
-	customerData         func() customerDataRelationshipResolver
-	customerIntelligence func() customerIntelligenceSourceEventTrigger
+	source       omnichannelCustomerDataSourceReader
+	customerData func() customerDataRelationshipResolver
 }
 
 func (adapter omnichannelCustomerDataIngestAdapter) ResolveInboundRelationship(
@@ -178,21 +169,7 @@ func (adapter omnichannelCustomerDataIngestAdapter) ResolveInboundRelationship(
 	}
 	switch resolved.Status {
 	case "created", "resolved":
-		if adapter.customerIntelligence == nil {
-			return nil
-		}
-		trigger := adapter.customerIntelligence()
-		if trigger == nil {
-			return errors.New("customer intelligence: source event trigger unavailable")
-		}
-		_, err = trigger.TriggerSourceEvent(ctx, customerintelligence.SourceEventRequest{
-			AccountID:       event.AccountID,
-			ClientAccountID: event.ClientAccountID,
-			SourceKey:       "omnichannel",
-			RelationshipID:  resolved.RelationshipID,
-			EventID:         event.EventID,
-		})
-		return err
+		return nil
 	case "candidate", "quarantined", "not_found":
 		return nil
 	default:

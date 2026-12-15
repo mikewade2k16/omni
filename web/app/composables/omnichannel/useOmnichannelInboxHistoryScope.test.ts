@@ -110,7 +110,7 @@ describe("sync-open por escopo de conta", () => {
 describe("carregamento fail-closed por acesso WhatsApp", () => {
   it("consulta somente Instagram quando /instances/access terminou vazio ou em erro", async () => {
     for (const accessState of ["resolved-empty", "error"] as const) {
-      const apiFetch = vi.fn(async () => ({ conversations: [], hasMore: false }));
+      const apiFetch = vi.fn(async (_path: string) => ({ conversations: [], hasMore: false }));
       const state = createScopeHistory(apiFetch, () => 0, accessState);
 
       await state.history.loadConversations({ skipOpenSync: true });
@@ -124,7 +124,7 @@ describe("carregamento fail-closed por acesso WhatsApp", () => {
   });
 
   it("nao consulta conversas quando o filtro pede WhatsApp sem instancia autorizada", async () => {
-    const apiFetch = vi.fn(async () => ({ conversations: [], hasMore: false }));
+    const apiFetch = vi.fn(async (_path: string) => ({ conversations: [], hasMore: false }));
     const state = createScopeHistory(apiFetch, () => 0, "error", "WHATSAPP");
     state.conversations.value = [{ id: "stale", channel: "WHATSAPP" } as Conversation];
 
@@ -136,7 +136,7 @@ describe("carregamento fail-closed por acesso WhatsApp", () => {
   });
 
   it("interpreta all como o conjunto autorizado sem enviar instanceId", async () => {
-    const apiFetch = vi.fn(async () => ({ conversations: [], hasMore: false }));
+    const apiFetch = vi.fn(async (_path: string) => ({ conversations: [], hasMore: false }));
     const state = createScopeHistory(apiFetch, () => 0, "resolved-nonempty");
 
     await state.history.loadConversations({ skipOpenSync: true });

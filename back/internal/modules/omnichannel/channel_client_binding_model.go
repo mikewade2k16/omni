@@ -83,18 +83,14 @@ type ChannelClientBindingExceptionsResponse struct {
 }
 
 type ChannelClientBindingPolicyView struct {
-	ChannelBindingMode                string    `json:"channelBindingMode"`
-	CustomerIntelligenceMode          string    `json:"customerIntelligenceMode"`
-	CustomerIntelligenceFailurePolicy string    `json:"customerIntelligenceFailurePolicy"`
-	Revision                          int64     `json:"revision"`
-	UpdatedAt                         time.Time `json:"updatedAt"`
+	ChannelBindingMode string    `json:"channelBindingMode"`
+	Revision           int64     `json:"revision"`
+	UpdatedAt          time.Time `json:"updatedAt"`
 }
 
 type ChannelClientBindingPolicyInput struct {
-	ChannelBindingMode                string `json:"channelBindingMode"`
-	CustomerIntelligenceMode          string `json:"customerIntelligenceMode"`
-	CustomerIntelligenceFailurePolicy string `json:"customerIntelligenceFailurePolicy"`
-	ExpectedRevision                  int64  `json:"expectedRevision"`
+	ChannelBindingMode string `json:"channelBindingMode"`
+	ExpectedRevision   int64  `json:"expectedRevision"`
 }
 
 type ResolveChannelClientBindingExceptionInput struct {

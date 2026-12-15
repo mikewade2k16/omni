@@ -116,6 +116,7 @@ type ContainerInspect struct {
 		} `json:"Health"`
 	} `json:"State"`
 	Config struct {
+		Image  string            `json:"Image"`
 		Labels map[string]string `json:"Labels"`
 	} `json:"Config"`
 }

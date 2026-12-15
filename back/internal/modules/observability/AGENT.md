@@ -215,7 +215,26 @@ Regras em `notifyReason` (`alerts_notify.go`, testadas em `alerts_controls_test.
   - Dedupe: uma instância que já está em `number_offline` não gera também o alerta genérico de
     WhatsApp desconectado.
   - Testado em `TestOmnichannelCloudNumberRules`.
-- Total: 37 regras.
+- Total: 37 regras no omnichannel; 39 no catálogo com as de infraestrutura abaixo.
+
+## Infraestrutura fora do omnichannel (2026-12-12)
+
+Caso real: a WAHA ficou na imagem de julho, a WhatsApp recusou o cliente e o robô da
+Automação parou. O container seguia "healthy", porque o healthcheck só testa o HTTP, e nada
+avisou.
+
+- `image_drift` (containers, medium, padrão 15 min): o agente compara a imagem de cada container
+  com o `image:` do compose dele e grava `metrics.imageDrift` na amostra `agent`. O alerta só
+  abre depois do limite, para não acusar um deploy em andamento. Conferido contra os 14
+  containers reais da VPS: nenhum falso positivo, e acusa a WAHA no estado antigo.
+- `automation_whatsapp_down` (automation, padrão 5 min): lê a amostra `source='automation'`
+  (migration 0345, coletor `platform/app/automation_health.go`).
+  - Robô ligado e sessão fora de WORKING: high.
+  - Robô desligado: só alerta com FAILED ou WAHA inacessível (medium). Sessão parada ou
+    esperando QR com o robô desligado é escolha do usuário.
+  - A dica diferencia "Client outdated" (atualizar a imagem) de QR expirado.
+- `store_infra.go` lê só amostras de até 5 min. Regras em `alerts_rules_infra.go`, testes em
+  `alerts_rules_infra_test.go`.
 - `http_omnichannel.go`: `GET /omnichannel` da aba do painel. Lê `core.users`/`core.accounts` e o
   nome do número em `messaging.whatsapp_instances` só para exibir (somente leitura, platform_admin).
 - Quem grava a amostra é o coletor em `platform/app/omnichannel_health.go` (retrato vindo de

@@ -169,25 +169,6 @@ func TestOperatorForceReplyInstructionsRequireUsableDraft(t *testing.T) {
 	}
 }
 
-func TestBusinessContextIsIncludedOnlyInBrainV3Envelope(t *testing.T) {
-	business := &AutomationBusinessContext{ClientID: "client-1", Segment: "varejo", Objectives: "qualificar leads"}
-	p := triageParams{
-		DispatchID: "dispatch-1", AIGeneration: 2,
-		AccountID: "account-1", ConversationID: ptrString("conversation-1"),
-		Agent: agentRow{ID: "agent-1"}, Version: versionRow{ID: "version-1", Model: "model", WorkflowContract: "brain.v3"},
-		ContactContext: map[string]any{}, BusinessContext: business,
-	}
-	request := buildBrainRequestV2(p, nil)
-	if request.SchemaVersion != "brain.request.v3" || request.Client == nil || request.Client.ID != "client-1" || request.BusinessContext == nil {
-		t.Fatalf("unexpected v3 request: %#v", request)
-	}
-	p.Version.WorkflowContract = "brain.v2"
-	request = buildBrainRequestV2(p, nil)
-	if request.SchemaVersion != "brain.request.v2" || request.Client != nil || request.BusinessContext != nil {
-		t.Fatalf("v2 compatibility leaked v3 fields: %#v", request)
-	}
-}
-
 func TestBusinessContextEntersNativePrompt(t *testing.T) {
 	prompt := buildUserPromptWithBusinessContext(nil, "", nil, &AutomationBusinessContext{
 		ClientID: "client-1", Segment: "saude", Objectives: "agendar avaliacao",

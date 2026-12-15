@@ -19,6 +19,16 @@ invalido) vira `error` daquele host e nao derruba o ciclo. A regra `tls_expiring
 em `modules/observability`. No Compose de producao o padrao lista os dominios publicos
 do Caddy (omni, n8n, waha e cardapios); no dev e vazio.
 
+## Imagem defasada (2026-12-12)
+Com `OBS_AGENT_HOST_ROOT` (Compose: `/host`), `drift.go` lê o compose apontado pelo label
+`com.docker.compose.project.config_files` de cada container e grava `imageDrift` na amostra
+`agent` quando a imagem rodando difere da pedida. Restrições:
+- só arquivos `.yml`/`.yaml` absolutos, até 1 MiB, com cache por mtime;
+- só o filho direto `image:` de cada serviço; imagem com variável é ignorada;
+- `since` vive em memória enquanto a divergência continua.
+
+Testes em `drift_test.go`, incluindo o `docker-compose.prod.yml` real.
+
 ## Arquivos
 - `docker.go`: cliente HTTP sobre socket unix, somente `GET` (`/containers/json?all=1`,
   `/containers/{id}/json`, `/containers/{id}/stats?stream=false&one-shot=true`).

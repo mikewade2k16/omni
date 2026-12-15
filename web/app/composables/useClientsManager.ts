@@ -228,7 +228,7 @@ export function useClientsManager() {
     }
   }
 
-  async function saveStores(id: string, stores: AccountStore[]) {
+  async function saveStores(id: string, stores: Array<Pick<AccountStore, 'id' | 'amount'>>) {
     const key = `${id}:stores`
     setSaving(key, true)
     try {

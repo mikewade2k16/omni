@@ -83,9 +83,11 @@ func versionView(v versionRow) AIAgentVersionView {
 		Provider: v.Provider, Model: v.Model, Temperature: v.Temperature,
 		ResponseCredentialID: v.ResponseCredentialID,
 		Layers:               jsonOrEmpty(v.Layers), OutputSchema: jsonOrEmpty(v.OutputSchema),
-		MediaConfig:   jsonOrEmpty(v.MediaConfig),
-		FunnelConfig:  jsonOrEmpty(v.FunnelConfig),
-		SchemaVersion: v.SchemaVersion, DebounceMS: v.DebounceMS,
+		MediaConfig:      jsonOrEmpty(v.MediaConfig),
+		FunnelConfig:     jsonOrEmpty(v.FunnelConfig),
+		PromptSituations: promptSituationsOrEmpty(v.PromptSituations),
+		Playbook:         playbookOrEmpty(v.Playbook),
+		SchemaVersion:    v.SchemaVersion, DebounceMS: v.DebounceMS,
 		MaxContextMessages: v.MaxContextMessages, MaxAITurns: v.MaxAITurns,
 		MinConfidence: v.MinConfidence, HandoffOnError: v.HandoffOnError,
 		HandoffOnLimit: v.HandoffOnLimit, WorkflowContract: v.WorkflowContract,
@@ -285,6 +287,16 @@ func normalizeVersionInput(in AIVersionInput) (AIVersionInput, json.RawMessage, 
 		return AIVersionInput{}, nil, nil, err
 	}
 	in.FunnelConfig = funnelConfig
+	situations, err := normalizePromptSituations(in.PromptSituations)
+	if err != nil {
+		return AIVersionInput{}, nil, nil, err
+	}
+	in.PromptSituations = situations
+	playbook, err := normalizePlaybook(in.Playbook)
+	if err != nil {
+		return AIVersionInput{}, nil, nil, err
+	}
+	in.Playbook = playbook
 	if strings.TrimSpace(in.SchemaVersion) == "" {
 		in.SchemaVersion = "v1"
 	}

@@ -62,7 +62,7 @@ func TestUserPromptUsesOnlySafeName(t *testing.T) {
 	}
 }
 
-func TestSuppressedOperationalMemoryNeverEntersPromptOrBrain(t *testing.T) {
+func TestSuppressedOperationalMemoryNeverEntersPrompt(t *testing.T) {
 	t.Parallel()
 	name := "Contato Seguro"
 	intelligence := ContactIntelligenceView{
@@ -89,19 +89,4 @@ func TestSuppressedOperationalMemoryNeverEntersPromptOrBrain(t *testing.T) {
 		t.Fatalf("prompt perdeu nome CRM seguro: %s", prompt)
 	}
 
-	conversationID := "conversation-safe"
-	request := buildBrainRequestV2(triageParams{
-		AccountID:           "account-safe",
-		ConversationID:      &conversationID,
-		ContactID:           "contact-safe",
-		ContactName:         name,
-		ContactIntelligence: &intelligence,
-		Agent:               agentRow{ID: "agent-safe"},
-		Version:             versionRow{ID: "version-safe", Model: "test"},
-	}, nil)
-	if request.Contact.Summary != nil || request.Contact.RelationshipStatus != "customer" ||
-		len(request.Contact.Tags) != 1 || request.Contact.Tags[0] != "vip-safe" ||
-		request.Contact.Name == nil || *request.Contact.Name != name {
-		t.Fatalf("brain context nao preservou somente CRM seguro: %+v", request.Contact)
-	}
 }

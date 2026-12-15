@@ -42,10 +42,9 @@ type Module struct {
 	toolRegistry *AIToolRegistry
 	// clientCatalog reutiliza a lista permission-scoped de clientes da plataforma.
 	// businessContext projeta o perfil estrategico do Calendario por interface explicita.
-	clientCatalog        AutomationClientCatalog
-	businessContext      AutomationBusinessContextProvider
-	customerIntelligence CustomerIntelligenceBridge
-	customerDataIngest   CustomerDataInboundBridge
+	clientCatalog      AutomationClientCatalog
+	businessContext    AutomationBusinessContextProvider
+	customerDataIngest CustomerDataInboundBridge
 }
 
 // Option configura o Module na composicao (padrao calendar.New).
@@ -75,12 +74,6 @@ func WithAutomationBusinessContext(provider AutomationBusinessContextProvider) O
 	return func(m *Module) { m.businessContext = provider }
 }
 
-// WithCustomerIntelligence injects the optional headless intelligence module.
-// The default is nil/off and preserves the complete legacy chat runtime.
-func WithCustomerIntelligence(bridge CustomerIntelligenceBridge) Option {
-	return func(m *Module) { m.customerIntelligence = bridge }
-}
-
 // WithCustomerDataIngest injects the independent deterministic relationship
 // resolver. It consumes the integration outbox even when all AI modes are off.
 func WithCustomerDataIngest(bridge CustomerDataInboundBridge) Option {
@@ -104,7 +97,7 @@ func (m *Module) Metadata() modules.Metadata {
 		Label:           "Omnichannel",
 		Description:     "Atendimento WhatsApp: inbox, setores/filas e triagem por IA.",
 		IsCore:          false,
-		OptionalModules: []string{"customer_data", "customer_intelligence"},
+		OptionalModules: []string{"customer_data"},
 		SortOrder:       47,
 	}
 }
@@ -218,26 +211,11 @@ func (m *Module) Build(deps modules.Dependencies) (modules.Handle, error) {
 	// Precisa ser a MESMA instancia senao o QR do webhook nunca chega ao endpoint que o painel le.
 	qr := newSharedQRCache(deps.Pool)
 
-	// Triagem IA (F9): provider/modelo/chave continuam vindo do painel/banco. O executor
-	// pode ser nativo (rollback) ou n8n (cerebro configuravel); em ambos os casos o Go
-	// valida o schema e continua sendo o unico dono de estado, roteamento e envio.
+	// Cerebro do atendimento (100% Go desde 2026-12-12): provider/modelo/chave vem do
+	// painel/banco; o Go monta o prompt, chama o modelo, executa as ferramentas autorizadas
+	// (RAG/consultas) e continua sendo o unico dono de estado, roteamento e envio.
 	llmClient := llm.New(deps.Logger)
-	var brainExec brainExecutor
-	var brainGateway *BrainGateway
-	if strings.EqualFold(strings.TrimSpace(os.Getenv("OMNI_AI_EXECUTOR")), "n8n") {
-		webhookURL := strings.TrimSpace(os.Getenv("OMNI_N8N_BRAIN_WEBHOOK_URL"))
-		internalToken := strings.TrimSpace(os.Getenv("OMNI_N8N_INTERNAL_TOKEN"))
-		if m.secretBox != nil && webhookURL != "" && internalToken != "" {
-			brainExec = newN8NBrainExecutor(webhookURL, internalToken, m.secretBox, deps.Logger)
-			brainGateway = newBrainGateway(m.secretBox, llmClient, store)
-		} else if deps.Logger != nil {
-			deps.Logger.Warn("omnichannel_n8n_executor_blocked_until_brain_v2_gateway_configured")
-		}
-	}
-	var aiOpts []AIServiceOption
-	if brainExec != nil {
-		aiOpts = append(aiOpts, WithBrainExecutor(brainExec))
-	}
+	aiOpts := []AIServiceOption{WithAIToolExecutor(newAIToolExecutor(m.secretBox, store, toolRegistry))}
 	if m.businessContext != nil {
 		aiOpts = append(aiOpts, WithAIBusinessContext(m.businessContext))
 	}
@@ -246,7 +224,6 @@ func (m *Module) Build(deps modules.Dependencies) (modules.Handle, error) {
 	// Envio (F6): outbox durável (platform/jobs, F3) + mídia em disco. O worker DESPACHA o envio
 	// pelo provider — sem ele a mensagem enfileira e nunca sai. FIFO por conversa (ordering_key).
 	media := NewDiskMediaStorage(MediaDirFromEnv())
-	mediaAnalysisGateway := newMediaAnalysisGateway(m.secretBox, store, media)
 	outboxStore, err := jobs.NewPostgresStore(deps.Pool, jobs.DefaultTable)
 	if err != nil {
 		return nil, err
@@ -290,32 +267,13 @@ func (m *Module) Build(deps modules.Dependencies) (modules.Handle, error) {
 				"fallback", "human_routing",
 			)
 		}
-		requestedExecutor := strings.TrimSpace(os.Getenv("OMNI_AI_EXECUTOR"))
-		if strings.EqualFold(requestedExecutor, "n8n") && brainExec == nil {
-			requestedExecutor = "native (n8n aguardando gateway brain.v2)"
-		}
-		deps.Logger.Info("omnichannel_ai_dispatch_runtime", "durable_dispatch", durableAIDispatch, "executor", requestedExecutor)
+		deps.Logger.Info("omnichannel_ai_dispatch_runtime", "durable_dispatch", durableAIDispatch, "executor", "native")
 	}
 	worker.Register(AIDispatchJobKind, newAIDispatchHandler(
-		store, aiSvc, svc, sendSvc, m.customerIntelligence, deps.Logger,
+		store, aiSvc, svc, sendSvc, deps.Logger,
 	))
 	worker.Register(AIInboundJobKind, newAIInboundHandler(store, svc, deps.Logger))
-	intelligenceOutboxStore, err := jobs.NewPostgresStore(
-		deps.Pool, "messaging.intelligence_outbox",
-	)
-	if err != nil {
-		return nil, err
-	}
-	intelligenceWorker := jobs.New(
-		intelligenceOutboxStore,
-		jobs.Config{WorkerID: "omnichannel-intelligence", Batch: 10, Logger: deps.Logger},
-	)
-	intelligenceWorker.Register(
-		intelligenceAcceptedJobKind,
-		intelligenceAcceptedHandler{
-			bridge: m.customerIntelligence, acceptanceLease: store.WithAIIntelligenceAcceptanceLease,
-		},
-	)
+	worker.Register(AINudgeJobKind, newAINudgeHandler(store, aiSvc, sendSvc, deps.Logger))
 	customerDataOutboxStore, err := jobs.NewPostgresStore(
 		deps.Pool, "messaging.customer_data_outbox",
 	)
@@ -330,22 +288,12 @@ func (m *Module) Build(deps modules.Dependencies) (modules.Handle, error) {
 		customerDataRelationshipJobKind,
 		customerDataInboundHandler{bridge: m.customerDataIngest, historyLease: store.WithMessageExternalEffectLease},
 	)
-	mediaBaseURL := internalAPIBaseURL
-	mediaAnalyzer := newN8NMediaAnalyzer(store, m.secretBox, aiSvc,
-		os.Getenv("OMNI_N8N_MEDIA_WEBHOOK_URL"), mediaBaseURL, os.Getenv("OMNI_N8N_INTERNAL_TOKEN"))
-	if mediaAnalyzer != nil {
-		worker.Register(MediaFetchJobKind, NewMediaFetchHandler(store, media, registry, m.secretBox, m.publisher, deps.Logger, mediaAnalyzer))
-	} else {
-		worker.Register(MediaFetchJobKind, NewMediaFetchHandler(store, media, registry, m.secretBox, m.publisher, deps.Logger))
-		if deps.Logger != nil {
-			deps.Logger.Warn("omnichannel_n8n_media_analyzer_not_configured")
-		}
-	}
+	mediaAnalyzer := newMediaAnalyzer(store, aiSvc, media, llm.NewMediaAnalyzer())
+	worker.Register(MediaFetchJobKind, NewMediaFetchHandler(store, media, registry, m.secretBox, m.publisher, deps.Logger, mediaAnalyzer))
 	// Contexto de vida dos workers: criado somente depois das inicializações
 	// falíveis e cancelado no Handle.Close (shutdown limpo).
 	workerCtx, cancelWorker := context.WithCancel(context.Background())
 	worker.Start(workerCtx)
-	intelligenceWorker.Start(workerCtx)
 	if m.customerDataIngest != nil {
 		customerDataWorker.Start(workerCtx)
 	} else if deps.Logger != nil {
@@ -359,19 +307,20 @@ func (m *Module) Build(deps modules.Dependencies) (modules.Handle, error) {
 	inbound := NewInboundService(store, registry, m.secretBox, m.publisher, qr, svc, deps.Logger)
 
 	m.handle = &handle{
-		service:    svc,
-		automation: automationSvc,
-		bindings:   channelBindingSvc,
-		operational: NewOperationalService(store,
-			strings.TrimSpace(os.Getenv("OMNI_N8N_BRAIN_WEBHOOK_URL")) != ""),
-		rollout: NewRolloutService(store),
+		service:     svc,
+		automation:  automationSvc,
+		bindings:    channelBindingSvc,
+		operational: NewOperationalService(store),
+		rollout:     NewRolloutService(store),
+		brain:       NewBrainService(store, aiSvc),
 		// F5->F9->F8: o inbound grava um intento no outbox na mesma transacao da
 		// mensagem; o worker revalida a FSM e cria o dispatch duravel.
-		inbound: inbound,
-		session: NewSessionService(store, registry, m.secretBox, limitReader, qr, deps.Logger, m.publisher),
-		ai:      aiSvc,
-		send:    sendSvc,
-		media:   NewMediaService(store, media, registry, m.secretBox, m.publisher, deps.Logger),
+		inbound:   inbound,
+		simulator: NewSimulatorService(store, aiSvc, inbound),
+		session:   NewSessionService(store, registry, m.secretBox, limitReader, qr, deps.Logger, m.publisher),
+		ai:        aiSvc,
+		send:      sendSvc,
+		media:     NewMediaService(store, media, registry, m.secretBox, m.publisher, deps.Logger),
 		// F12: GIF (search/media via Tenor) + chave do Tenor cifrada (secretbox). Stickers: CRUD +
 		// disco (media_storage da F6) + poda FIFO. Reusam store/media/secretBox ja construidos.
 		gif:      NewGifService(store, m.secretBox),
@@ -381,14 +330,10 @@ func (m *Module) Build(deps modules.Dependencies) (modules.Handle, error) {
 		// Custo de LLM por conta (F13): agrega ai_runs (usage/cost) por conta+periodo.
 		cost:               NewCostService(deps.Pool, limitReader),
 		worker:             worker,
-		intelligenceWorker: intelligenceWorker,
 		customerDataWorker: customerDataWorker,
 		cancelWorker:       cancelWorker,
 		webhookLimiter:     newSharedRateLimiter(deps.Pool),
 		authMiddleware:     deps.AuthMiddleware,
-		brainGateway:       brainGateway,
-		toolGateway:        newAIToolCallGateway(m.secretBox, store, toolRegistry),
-		mediaGateway:       mediaAnalysisGateway,
 		outboundMedia:      outboundMediaGateway,
 		cloud:              cloudService,
 		instagram:          instagramService,
@@ -436,7 +381,9 @@ type handle struct {
 	bindings           *ChannelClientBindingService
 	operational        *OperationalService
 	rollout            *RolloutService
+	brain              *BrainService
 	inbound            *InboundService
+	simulator          *SimulatorService
 	session            *SessionService
 	ai                 *AIService
 	send               *SendService
@@ -446,14 +393,10 @@ type handle struct {
 	actions            *ActionsService
 	cost               *CostService
 	worker             *jobs.Worker
-	intelligenceWorker *jobs.Worker
 	customerDataWorker *jobs.Worker
 	cancelWorker       context.CancelFunc
 	webhookLimiter     *rateLimiter
 	authMiddleware     *auth.Middleware
-	brainGateway       *BrainGateway
-	toolGateway        *aiToolCallGateway
-	mediaGateway       *MediaAnalysisGateway
 	outboundMedia      *OutboundMediaGateway
 	cloud              *WhatsAppCloudService
 	instagram          *InstagramService
@@ -462,9 +405,6 @@ type handle struct {
 func (h *handle) ID() string { return "omnichannel" }
 
 func (h *handle) RegisterRoutes(mux *http.ServeMux) {
-	registerBrainGatewayRoutes(mux, h.brainGateway)
-	registerAIToolCallRoutes(mux, h.toolGateway)
-	registerMediaAnalysisRoutes(mux, h.mediaGateway)
 	registerOutboundMediaRoutes(mux, h.outboundMedia)
 	// Rotas de leitura do inbox e do ciclo de sessao /v1/omnichannel/* (RequireAuthWithAccount
 	// + gate de modulo no Chain via moduleGatingRules).
@@ -495,6 +435,10 @@ func (h *handle) RegisterRoutes(mux *http.ServeMux) {
 	RegisterChannelClientBindingRoutes(mux, h.bindings, h.authMiddleware)
 	RegisterOperationalRoutes(mux, h.operational, h.authMiddleware)
 	RegisterRolloutRoutes(mux, h.rollout, h.authMiddleware)
+	// Mapa do cerebro: fluxograma do codigo + status real da conta (somente leitura).
+	RegisterBrainRoutes(mux, h.brain, h.authMiddleware)
+	// Simulador de clientes: mensagem entra pelo inbound real com o provider mock.
+	registerSimulatorRoutes(mux, h.simulator, h.authMiddleware)
 	// Envio + mídia (F6): POST conversations/{id}/messages (outbox) + GET .../media (stream+Range).
 	RegisterSendRoutes(mux, h.send, h.media, h.authMiddleware)
 	// Ações do inbox (F7): reaction/forward/delete/status/assign + group/sync/contatos.
@@ -525,11 +469,6 @@ func (h *handle) Close() error {
 	var firstErr error
 	if h.worker != nil {
 		firstErr = h.worker.Close()
-	}
-	if h.intelligenceWorker != nil {
-		if err := h.intelligenceWorker.Close(); firstErr == nil {
-			firstErr = err
-		}
 	}
 	if h.customerDataWorker != nil {
 		if err := h.customerDataWorker.Close(); firstErr == nil {

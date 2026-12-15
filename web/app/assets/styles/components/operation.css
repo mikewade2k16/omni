@@ -378,6 +378,15 @@
   gap: 10px;
 }
 
+/* Confirmacao destrutiva (ui.confirm({ danger: true })). */
+.ui-dialog__actions .ui-dialog__confirm--danger {
+  background: rgb(var(--danger));
+}
+
+.ui-dialog__actions .ui-dialog__confirm--danger:hover:not(:disabled) {
+  background: rgb(var(--danger-strong));
+}
+
 .operation-campaign-brief {
   display: flex;
   justify-content: space-between;

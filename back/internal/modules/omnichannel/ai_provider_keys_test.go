@@ -1,9 +1,26 @@
 package omnichannel
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/mikewade2k16/lista-da-vez/back/internal/platform/secretbox"
+)
+
+func testSecretBox(t *testing.T) *secretbox.Box {
+	t.Helper()
+	key := make([]byte, 32)
+	for i := range key {
+		key[i] = byte(i + 1)
+	}
+	box, err := secretbox.New(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return box
+}
 
 func TestProviderKeyringPreservesMultipleProvidersAndLegacy(t *testing.T) {
-	svc := &AIService{box: testBrainBox(t)}
+	svc := &AIService{box: testSecretBox(t)}
 	legacyCipher, err := svc.box.Encrypt("gemini-secret")
 	if err != nil {
 		t.Fatal(err)
@@ -28,3 +45,5 @@ func TestProviderKeyringRejectsUnknownProvider(t *testing.T) {
 		t.Fatal("unknown provider must fail closed")
 	}
 }
+
+func stringPtr(value string) *string { return &value }

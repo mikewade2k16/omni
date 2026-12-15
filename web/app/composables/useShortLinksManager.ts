@@ -96,13 +96,13 @@ export function useShortLinksManager() {
   // patchLocal aplica o valor no objeto local (feedback imediato); persistPatch
   // grava e re-hidrata com o objeto autoritativo do banco (o slug pode ganhar
   // sufixo e o shortUrl muda junto).
-  function patchLocal(id: string, field: ShortLinkFieldKey, value: unknown) {
+  function patchLocal(id: string, field: ShortLinkFieldKey, value: string) {
     shortLinks.value = shortLinks.value.map((item) =>
       item.id === id ? { ...item, [field]: value } : item,
     )
   }
 
-  async function persistPatch(id: string, field: ShortLinkFieldKey, value: unknown) {
+  async function persistPatch(id: string, field: ShortLinkFieldKey, value: string) {
     const key = `${id}:${field}`
     setSaving(key, true)
     errorMessage.value = ''
@@ -132,8 +132,10 @@ export function useShortLinksManager() {
     opts?: { immediate?: boolean },
   ) {
     if (!id) return
-    patchLocal(id, field, value)
-    schedulePatch(`${id}:${field}`, () => void persistPatch(id, field, value), {
+    // Unico campo editavel e a URL de destino (texto).
+    const text = String(value ?? '')
+    patchLocal(id, field, text)
+    schedulePatch(`${id}:${field}`, () => void persistPatch(id, field, text), {
       immediate: opts?.immediate,
     })
   }

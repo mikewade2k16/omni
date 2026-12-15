@@ -70,7 +70,17 @@ export function normalizeDetailMap(details = {}) {
   )
 }
 
-export function normalizeAppearanceState(appearance = {}, fallback = null) {
+// Aparencia salva por usuario/conta; campos ausentes caem no fallback.
+interface AppearanceInput {
+  activeTheme?: string
+  customThemeName?: string
+  overrides?: Record<string, unknown>
+}
+
+export function normalizeAppearanceState(
+  appearance: AppearanceInput = {},
+  fallback: AppearanceInput | null = null,
+) {
   const baseAppearance =
     fallback && typeof fallback === 'object'
       ? fallback
@@ -751,10 +761,10 @@ export function hydrateState(nextState: LooseRecord = {}) {
     activeStoreDescriptor,
     now,
   )
-  const rawSnapshots =
-    sourceState.storeSnapshots && typeof sourceState.storeSnapshots === 'object'
-      ? sourceState.storeSnapshots
-      : {}
+  const rawSnapshots: Record<string, Record<string, unknown>> = sourceState.storeSnapshots &&
+  typeof sourceState.storeSnapshots === 'object'
+    ? sourceState.storeSnapshots
+    : {}
   const normalizedStoreSnapshots = {}
 
   stores.forEach((storeDescriptor) => {

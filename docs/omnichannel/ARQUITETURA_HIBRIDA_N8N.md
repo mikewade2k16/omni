@@ -1,5 +1,7 @@
 # Arquitetura híbrida do atendimento omnichannel
 
+> **Atualização 2026-12-12:** o executor n8n foi removido. O cérebro roda inteiro no Go (tool loop, RAG via `knowledge.search`, mídia nativa) e `OMNI_AI_EXECUTOR` não existe mais. Este documento fica como histórico; o estado vigente está em `back/internal/modules/omnichannel/AGENT.md` ("Cérebro 100% Go").
+
 Decisão de 2026-07-20: Go/PostgreSQL são a fonte de verdade e o n8n é o executor
 configurável da inteligência. Nenhum workflow envia diretamente para Evolution, Meta
 WhatsApp Cloud ou Instagram.

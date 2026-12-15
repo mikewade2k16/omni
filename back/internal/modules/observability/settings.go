@@ -67,6 +67,8 @@ var rulesCatalog = []ruleCatalogItem{
 	{Rule: "container_restarts", Label: "Container reiniciando", Area: "containers"},
 	{Rule: "agent_silent", Label: "Agente de containers parado", Area: "containers"},
 	{Rule: "disk_low", Label: "Pouco espaço em disco", Area: "containers", HasThreshold: true, DefaultThreshold: 85, Unit: "% usado", Min: 50, Max: 99},
+	{Rule: "image_drift", Label: "Container rodando imagem diferente da do compose", Area: "containers", HasThreshold: true, DefaultThreshold: 15, Unit: "min com a imagem defasada", Min: 5, Max: 1440},
+	{Rule: "automation_whatsapp_down", Label: "WhatsApp do robô da Automação fora do ar", Area: "automation", HasThreshold: true, DefaultThreshold: 5, Unit: "min fora de WORKING", Min: 1, Max: 1440},
 	{Rule: "tls_expiring", Label: "Certificado TLS perto de vencer", Area: "containers", HasThreshold: true, DefaultThreshold: 14, Unit: "dias", Min: 1, Max: 90},
 	{Rule: "frontend_errors", Label: "Erros de JavaScript no front", Area: "pages", HasThreshold: true, DefaultThreshold: 20, Unit: "erros em 15 min", Min: 1, Max: 10000},
 	{Rule: "contract_errors", Label: "Recurso quebrado (front e back fora de contrato)", Area: "api", HasThreshold: true, DefaultThreshold: 2, Unit: "respostas invalid_body em 15 min", Min: 1, Max: 1000},

@@ -9,32 +9,12 @@ import { useRankingDetailsDrawer } from '~/composables/useRankingDetailsDrawer'
 import RankingScoreBreakdown from './RankingScoreBreakdown.vue'
 import RankingTable from './RankingTable.vue'
 
+import type {
+  RankingDrawerAlert as DrawerAlert,
+  RankingDrawerRow as DrawerRow,
+} from '~/domain/ranking/types'
+
 type Tab = 'overview' | 'breakdown' | 'alerts'
-
-interface DrawerRow {
-  rowKey: string
-  consultantId: string
-  consultantName: string
-  storeId?: string
-  storeName?: string
-  soldValue: number
-  attendances: number
-  conversions: number
-  conversionRate: number
-  ticketAverage: number
-  paScore: number
-  qualityScore: number
-  avgDurationMs: number
-  queueJumpServices: number
-  score360: number
-}
-
-interface DrawerAlert {
-  consultantName: string
-  type: string
-  value: number
-  threshold: number
-}
 
 const props = defineProps<{
   row: DrawerRow | null

@@ -1641,6 +1641,47 @@ export function useTasksPageContext() {
     taskEditorOpen.value = true
   }
 
+  // Usados pelo roadmap (RoadmapModulesBoard): abrir uma task a partir de outro modulo
+  // precisa do workspace de tasks carregado antes.
+  async function ensureTasksWorkspaceReady() {
+    if (tasksWorkspace.initialized.value) return true
+    if (!tasksWorkspace.initializing.value) {
+      await tasksWorkspace.initialize()
+      return tasksWorkspace.initialized.value
+    }
+    for (let attempt = 0; attempt < 60 && tasksWorkspace.initializing.value; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    return tasksWorkspace.initialized.value
+  }
+
+  async function openTaskEditorById(taskId: string) {
+    const id = normalizeText(taskId, 80)
+    if (!id) return false
+    await ensureTasksWorkspaceReady()
+    let task = tasksWorkspace.tasks.value.find((item) => item.id === id)
+    if (!task) {
+      await tasksWorkspace.refresh().catch(() => undefined)
+      task = tasksWorkspace.tasks.value.find((item) => item.id === id)
+    }
+    if (!task) return false
+    if (task.projectId && tasksWorkspace.activeProjectId.value !== task.projectId) {
+      tasksWorkspace.setActiveProject(task.projectId)
+      hydrateProjectDraft(activeProject.value)
+    }
+    openTaskEditor(task)
+    return true
+  }
+
+  // O rascunho de task nao carrega mais o vinculo com modulo do roadmap (removido em
+  // 5894ef1); aqui so abre uma task nova. O vinculo continua suportado no Go.
+  function openTaskEditorForRoadmapModule(_moduleId: string, title = '') {
+    resetTaskDraft()
+    const seedTitle = clampText(title, 220)
+    if (seedTitle) taskDraft.title = seedTitle
+    taskEditorOpen.value = true
+  }
+
   function clearTaskDraftAutosaveTimer() {
     if (!taskDraftAutosaveTimer.value) return
     clearTimeout(taskDraftAutosaveTimer.value)
@@ -3432,6 +3473,9 @@ export function useTasksPageContext() {
     hydrateProjectDraft,
     resetTaskDraft,
     openTaskEditor,
+    ensureTasksWorkspaceReady,
+    openTaskEditorById,
+    openTaskEditorForRoadmapModule,
     openTaskById,
     closeTaskEditor,
     taskDraftTitleValue,

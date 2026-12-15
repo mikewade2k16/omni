@@ -19,7 +19,7 @@ function findNavItemByPath(path: string): NavItem | undefined {
     return undefined
   }
 
-  return visit(queueNav.sections.flatMap((section) => section.items) as NavItem[])
+  return visit(queueNav.sections.flatMap((section): NavItem[] => [...section.items] as NavItem[]))
 }
 
 describe('account route access contract', () => {

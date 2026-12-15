@@ -299,6 +299,9 @@ export interface OmniAgentVersion {
   outputSchema: unknown
   mediaConfig: OmniMediaConfig
   funnelConfig?: OmniFunnelConfig | Record<string, never> | null
+  promptSituations?: unknown
+  // Livro de regras do cerebro hibrido ({} = cerebro classico). Ver domain/omnichannel/playbook.ts.
+  playbook?: unknown
   schemaVersion: string
   debounceMs: number
   maxContextMessages: number
@@ -490,6 +493,8 @@ export interface OmniAgentVersionInput {
   outputSchema?: unknown
   mediaConfig?: OmniMediaConfig
   funnelConfig?: OmniFunnelConfig
+  promptSituations?: { items: unknown[] }
+  playbook?: unknown
   schemaVersion?: string
   debounceMs?: number
   maxContextMessages?: number

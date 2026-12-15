@@ -44,7 +44,7 @@ describe('api-client GET dedupe', () => {
 
   it('shares in-flight requests when path and query are equivalent', async () => {
     const fetchMock = getFetchMock()
-    const deferred = createDeferred({ board: 'shared' })
+    const deferred = createDeferred<{ board: string }>()
     fetchMock.mockReturnValueOnce(deferred.promise)
 
     const api = createApiRequest({
@@ -69,7 +69,7 @@ describe('api-client GET dedupe', () => {
     vi.useFakeTimers()
 
     const fetchMock = getFetchMock()
-    const deferred = createDeferred({ ok: true })
+    const deferred = createDeferred<{ ok: boolean }>()
     const requestError = Object.assign(new Error('Forbidden'), { statusCode: 403 })
     fetchMock.mockReturnValueOnce(deferred.promise)
 

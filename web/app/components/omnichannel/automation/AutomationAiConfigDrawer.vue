@@ -12,6 +12,7 @@ import ConfigAiToolsKnowledge from '~/components/omnichannel/config/ConfigAiTool
 import ConfigInstagram from '~/components/omnichannel/config/ConfigInstagram.vue'
 import ConfigChannelClientBindings from '~/components/omnichannel/config/ConfigChannelClientBindings.vue'
 import ConfigOperations from '~/components/omnichannel/config/ConfigOperations.vue'
+import ConfigCatalogSources from '~/components/omnichannel/config/ConfigCatalogSources.vue'
 import AutomationProfileConfig from './AutomationProfileConfig.vue'
 import type { AutomationProfile, AutomationProfileInput } from '~/domain/omnichannel/automation-api'
 import type { OmniAgent, OmniInstance } from '~/domain/omnichannel/config-types'
@@ -51,6 +52,7 @@ type ConfigTab =
   | 'instagram'
   | 'clientes'
   | 'operacao'
+  | 'catalogos'
 
 const mode = ref<DrawerMode>('side')
 const activeTab = ref<ConfigTab>('atendimento')
@@ -81,6 +83,13 @@ const tabs = computed(() =>
       key: 'ia' as const,
       label: 'IA',
       icon: 'i-lucide-sparkles',
+      advanced: false,
+      allowed: props.canManageAgents,
+    },
+    {
+      key: 'catalogos' as const,
+      label: 'Catálogos',
+      icon: 'i-lucide-package-search',
       advanced: false,
       allowed: props.canManageAgents,
     },
@@ -304,6 +313,10 @@ watch(
 
           <div v-if="visited.has('instagram')" v-show="activeTab === 'instagram'">
             <ConfigInstagram :can-manage="canManageInstances" />
+          </div>
+
+          <div v-if="visited.has('catalogos')" v-show="activeTab === 'catalogos'">
+            <ConfigCatalogSources :can-manage="canManageAgents" />
           </div>
 
           <div v-if="visited.has('operacao')" v-show="activeTab === 'operacao'">

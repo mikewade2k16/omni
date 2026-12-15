@@ -51,8 +51,8 @@ watch(
 
 <template>
   <CustomerIntelligencePageShell
-    title="Inteligencia de clientes"
-    description="Perfis explicaveis por relacionamento, com Customer Data autoritativo e inteligencia opcional."
+    title="Dados de clientes"
+    description="Perfis por relacionamento a partir do Customer Data."
   >
     <CustomerIntelligenceStatus
       v-if="!access.canViewSubjects.value"

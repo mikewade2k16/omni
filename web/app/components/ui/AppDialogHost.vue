@@ -89,6 +89,7 @@ function submitDialog() {
             </button>
             <button
               class="column-action column-action--primary"
+              :class="{ 'ui-dialog__confirm--danger': dialog.danger }"
               type="submit"
               :disabled="isConfirmDisabled"
               data-testid="ui-dialog-confirm"

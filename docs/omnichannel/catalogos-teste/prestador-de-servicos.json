@@ -1,0 +1,75 @@
+{
+  "name": "Prestador de serviços (teste)",
+  "items": [
+    {
+      "id": "s01",
+      "name": "Instalação de ar-condicionado até 12.000 BTUs",
+      "category": "Climatização",
+      "price": 450,
+      "description": "Inclui até 3 m de tubulação. Agenda em até 3 dias úteis."
+    },
+    {
+      "id": "s02",
+      "name": "Instalação de ar-condicionado 18.000 a 24.000 BTUs",
+      "category": "Climatização",
+      "price": 650,
+      "description": "Inclui até 3 m de tubulação e suporte."
+    },
+    {
+      "id": "s03",
+      "name": "Limpeza de ar-condicionado",
+      "category": "Climatização",
+      "price": 180,
+      "description": "Higienização completa da evaporadora e do filtro."
+    },
+    {
+      "id": "s04",
+      "name": "Visita técnica com diagnóstico",
+      "category": "Manutenção",
+      "price": 120,
+      "description": "Valor abatido se o serviço for fechado em 7 dias."
+    },
+    {
+      "id": "s05",
+      "name": "Troca de chuveiro",
+      "category": "Elétrica",
+      "price": 90,
+      "description": "Mão de obra; o chuveiro é por conta do cliente."
+    },
+    {
+      "id": "s06",
+      "name": "Instalação de tomada ou interruptor",
+      "category": "Elétrica",
+      "price": 70,
+      "description": "Por ponto, com material básico incluso."
+    },
+    {
+      "id": "s07",
+      "name": "Revisão do quadro elétrico",
+      "category": "Elétrica",
+      "price": 280,
+      "description": "Aperto de conexões, teste de disjuntores e laudo simples."
+    },
+    {
+      "id": "s08",
+      "name": "Desentupimento de pia",
+      "category": "Hidráulica",
+      "price": 160,
+      "description": "Atendimento em até 24 horas."
+    },
+    {
+      "id": "s09",
+      "name": "Conserto de vazamento",
+      "category": "Hidráulica",
+      "price": 200,
+      "description": "Inclui localização do vazamento sem quebra quando possível."
+    },
+    {
+      "id": "s10",
+      "name": "Pacote manutenção preventiva anual",
+      "category": "Planos",
+      "price": 1200,
+      "description": "2 limpezas de ar, revisão elétrica e 1 visita extra."
+    }
+  ]
+}

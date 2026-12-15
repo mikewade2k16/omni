@@ -80,9 +80,9 @@ export function useProductsErp(deps: ProductsErpDeps) {
       })) as Partial<ErpUnmatchedResponse> | null
       const items = Array.isArray(resp?.items) ? resp.items : []
       erpUnmatched.value = items.map((item) => ({
-        sku: String((item as Record<string, unknown>).sku ?? ''),
-        name: String((item as Record<string, unknown>).name ?? ''),
-        description: String((item as Record<string, unknown>).description ?? ''),
+        sku: String(item?.sku ?? ''),
+        name: String(item?.name ?? ''),
+        description: String(item?.description ?? ''),
       }))
       erpUnmatchedTotal.value = Number(resp?.total ?? erpUnmatched.value.length) || 0
     } catch (e) {

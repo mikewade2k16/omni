@@ -9,12 +9,13 @@ import (
 )
 
 func TestRulesCatalogMatchesCode(t *testing.T) {
-	if len(rulesCatalog) != 37 {
-		t.Fatalf("catálogo com %d regras, esperava 37", len(rulesCatalog))
+	if len(rulesCatalog) != 39 {
+		t.Fatalf("catálogo com %d regras, esperava 39", len(rulesCatalog))
 	}
 	want := map[string]float64{
 		"api_5xx_rate": 5, "route_errors": 5, "slow_route": 2000, "goroutine_growth": 10000,
 		"pg_connections": 85, "job_backlog": 300, "disk_low": 85, "tls_expiring": 14, "frontend_errors": 20,
+		"image_drift": 15, "automation_whatsapp_down": 5,
 		"contract_errors": 2, "route_4xx_spike": 50, "deploy_regression": 3,
 		"omni_ai_down": 2, "omni_ai_unanswered": 1, "omni_whatsapp_disconnected": 10, "omni_realtime_degraded": 50,
 		"omni_cloud_send_failures": 5,

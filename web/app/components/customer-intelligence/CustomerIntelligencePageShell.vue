@@ -11,16 +11,14 @@ const props = withDefaults(
     showClientSelector?: boolean
   }>(),
   {
-    eyebrow: 'Customer Intelligence',
+    eyebrow: 'Dados de clientes',
     requiresClient: true,
     showClientSelector: true,
   },
 )
 
 const access = useCustomerIntelligenceAccess()
-const hasAnyModule = computed(
-  () => access.hasCustomerDataModule.value || access.hasCustomerIntelligenceModule.value,
-)
+const hasAnyModule = computed(() => access.hasCustomerDataModule.value)
 const canRender = computed(
   () =>
     access.contextReady.value &&
@@ -55,7 +53,7 @@ const canRender = computed(
       empty
       empty-text="A account de agencia exige um cliente explicito. Nao existe opcao de todos os clientes."
     />
-    <slot v-else-if="canRender"></slot>
+    <slot v-else-if="canRender" />
   </section>
 </template>
 
