@@ -965,6 +965,9 @@ Registrados também em `docs/LEGADO.md`.
   ingest persiste esse nome em `conversations.contact_name` de forma best-effort. Falha de
   metadata não interrompe o webhook; o front exibe `Grupo sem nome` até o provedor informar o
   nome real. `pushName` de participante nunca é usado como nome de grupo.
+  O nome fica em cache em memória (`group_name_cache.go`, 6 h; falha 10 min) por conta,
+  provider, instância e grupo: antes cada mensagem de grupo chamava o `findGroupInfos`
+  dentro do webhook (~0,5 s) e o webhook passava de 2 s (`slow_route`, 2026-12-21).
 4. **Migration `0208`** exige `docker compose build --no-cache api` (embed.FS não re-embute com cache).
 
 ## F4 — canal, webhook e sessão
@@ -1194,6 +1197,9 @@ e depois `up -d api`. Portas são fixas (api=9091) — não alterar.
   pela bridge do composition root; IA desligada não desativa essa ingestão.
 - Binding `unresolved|quarantined`, grupo, eco `fromMe` e canal não suportado não alimentam
   Customer Data, mas continuam sendo persistidos e exibidos pelo chat humano.
+- O insert só enfileira quando o Customer Data atende o par account/client (mesma regra de
+  `ResolveServiceScope`): agência atendendo o próprio número (client = a agência) não gera
+  evento. Antes de 2026-12-21 isso gerava job morto a cada mensagem (`job_dead`).
 
 ## Cofre compartilhado do Assistente 360 — Anthropic (0292)
 

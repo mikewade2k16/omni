@@ -145,3 +145,28 @@ func TestLoopSurvivesPanicInCycle(t *testing.T) {
 		t.Fatalf("loop deveria continuar apos panic, calls=%d", calls)
 	}
 }
+
+// Deploy: o contexto morre no meio do lote. O job em voo termina; os que nem
+// começaram voltam para pending na hora (antes ficavam 10 min em processing).
+func TestShutdownMidBatchReleasesUnstartedJobs(t *testing.T) {
+	store := &fakeStore{pending: []Job{
+		{ID: "a", AccountID: "acc", Kind: "k"},
+		{ID: "b", AccountID: "acc", Kind: "k"},
+		{ID: "c", AccountID: "acc", Kind: "k"},
+	}}
+	w := New(store, Config{})
+	ctx, cancel := context.WithCancel(context.Background())
+	w.Register("k", HandlerFunc(func(context.Context, Job) error {
+		cancel() // o desligamento chega enquanto o primeiro job roda
+		return nil
+	}))
+	if _, err := w.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.done) != 1 || store.done[0] != "a" {
+		t.Fatalf("o job em voo termina: %v", store.done)
+	}
+	if len(store.rescheduled) != 2 || store.rescheduled[0] != "b" || store.rescheduled[1] != "c" {
+		t.Fatalf("os que não começaram voltam para a fila: %v", store.rescheduled)
+	}
+}

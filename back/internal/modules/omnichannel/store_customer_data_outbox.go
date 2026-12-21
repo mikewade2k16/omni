@@ -103,6 +103,20 @@ func (s *Store) insertCustomerDataInboundEventTx(
 			8,
 			$11::timestamptz
 		from event
+		-- So enfileira o que o Customer Data aceita (mesma regra de ResolveServiceScope):
+		-- conta comum atendendo a si mesma, ou agencia atendendo um cliente nao-agencia da
+		-- mesma organizacao. Agencia atendendo o proprio WhatsApp (client = a agencia) era
+		-- recusada sempre com ErrNotFound e virava job morto (353 em dez/2026).
+		where exists (
+			select 1
+			from core.accounts owner
+			join core.accounts client on client.id = $2::uuid
+			where owner.id = $1::uuid
+			  and owner.is_active and client.is_active
+			  and ((not owner.is_agency and client.id = owner.id)
+			       or (owner.is_agency and not client.is_agency
+			           and client.organization_id = owner.organization_id))
+		)
 		on conflict do nothing`,
 		snapshot.AccountID,
 		snapshot.ClientAccountID,

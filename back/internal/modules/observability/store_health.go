@@ -163,14 +163,20 @@ func (s *Store) routeErrors(ctx context.Context, from time.Time) ([]routeCount, 
 	})
 }
 
+const slowRouteMaxBytes = 1 << 20 // 1 MB
+
+// slowRoutes: p95 por rota nos últimos 15 min. Fica de fora a resposta cujo tempo é o
+// da internet de quem baixa, não o do servidor: parcial (206, vídeo tocando) e corpo
+// acima de slowRouteMaxBytes (download de arquivo grande).
 func (s *Store) slowRoutes(ctx context.Context, from time.Time) ([]routeLatency, error) {
 	rows, err := s.pool.Query(quiet(ctx), `
 		select route, percentile_cont(0.95) within group (order by duration_ms), count(*)
 		from obs.http_requests
 		where source = 'live' and occurred_at >= $1 and route <> 'UNMATCHED'
+		  and status <> 206 and response_bytes <= $2
 		group by route
 		having count(*) >= 10
-		order by 2 desc limit 50`, from)
+		order by 2 desc limit 50`, from, slowRouteMaxBytes)
 	if err != nil {
 		return nil, fmt.Errorf("alert metrics slow routes: %w", err)
 	}

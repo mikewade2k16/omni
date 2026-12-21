@@ -148,6 +148,11 @@ recurso quebrado que não derruba a API: em 2026-11-27 o save de roteiros devolv
   atenção, urgentes da semana, resolveram sozinhos, contas a pagar (Finance, via
   `WithBills`/`FinanceBills`, só contas cujos destinatários incluem os do semanal) e a parte técnica.
 - Previews (`/settings/email/preview`, `/reports/weekly/preview`) devolvem também `html`.
+- `slow_route` ignora respostas 206 (vídeo tocando) e corpos acima de 1 MB: o tempo ali é o da
+  internet de quem baixa. Em 2026-12-21 o `GET /uploads/` "lento" eram vídeos parando em 30 s
+  pelo WriteTimeout global; a rota agora tem prazo próprio de 10 min (`uploads_handler.go`).
+- `job_dead` em `messaging.customer_data_outbox` tem texto próprio (contatos que não chegaram
+  à base de clientes; as mensagens chegam no inbox).
 - `Alerts.AdminRecipients` expõe os destinatários dos alertas; o Finance os usa nos lembretes
   das contas fixas marcadas como infraestrutura.
 

@@ -32,6 +32,7 @@ type InboundService struct {
 	domain            *Service
 	enqueueAutomation bool
 	logger            *slog.Logger
+	groupNames        groupNameCache // nome oficial dos grupos (group_name_cache.go)
 }
 
 // NewInboundService monta o service do webhook. publisher nil vira no-op (realtime e F5). O
@@ -183,20 +184,8 @@ func (s *InboundService) ingestOne(ctx context.Context, accountID, providerKey s
 	}
 
 	if ev.Message != nil && isWhatsAppGroupExternalID(ev.Message.ContactExternalID) {
-		if groupProvider, ok := providerForGroupMetadata(s.registry, providerKey); ok {
-			metadataCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-			cred, credErr := s.resolveCredentials(metadataCtx, accountID, providerKey, body)
-			if credErr == nil {
-				metadata, metadataErr := groupProvider.FetchGroupMetadata(
-					metadataCtx, cred, ev.InstanceName, ev.Message.ContactExternalID,
-				)
-				if metadataErr == nil && strings.TrimSpace(metadata.Name) != "" {
-					ev.Message.ContactName = strings.TrimSpace(metadata.Name)
-				} else if metadataErr != nil {
-					s.logger.Debug("omnichannel_group_metadata_unavailable", "account_id", accountID, "provider", providerKey, "instance", ev.InstanceName)
-				}
-			}
-			cancel()
+		if name := s.groupName(ctx, accountID, providerKey, body, ev.InstanceName, ev.Message.ContactExternalID); name != "" {
+			ev.Message.ContactName = name
 		}
 	}
 
@@ -371,6 +360,34 @@ func (s *InboundService) ingestOne(ctx context.Context, accountID, providerKey s
 	// O intento F5->F9->F8 ja foi commitado com a mensagem. O worker pode
 	// reexecuta-lo de forma idempotente sem depender do contexto do webhook.
 	return inboundAccepted, nil
+}
+
+// groupName devolve o nome oficial do grupo, do cache ou do provedor (3 s no máximo).
+// Vazio = sem nome agora (o front mostra "Grupo sem nome"); falha não para o webhook.
+func (s *InboundService) groupName(ctx context.Context, accountID, providerKey string, body []byte, instance, groupJID string) string {
+	key := groupNameKey(accountID, providerKey, instance, groupJID)
+	if name, ok := s.groupNames.get(key, time.Now()); ok {
+		return name
+	}
+	groupProvider, ok := providerForGroupMetadata(s.registry, providerKey)
+	if !ok {
+		return ""
+	}
+	metadataCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	cred, err := s.resolveCredentials(metadataCtx, accountID, providerKey, body)
+	if err != nil {
+		return ""
+	}
+	metadata, err := groupProvider.FetchGroupMetadata(metadataCtx, cred, instance, groupJID)
+	if err != nil {
+		s.logger.Debug("omnichannel_group_metadata_unavailable", "account_id", accountID, "provider", providerKey, "instance", instance)
+		s.groupNames.put(key, "", time.Now())
+		return ""
+	}
+	name := strings.TrimSpace(metadata.Name)
+	s.groupNames.put(key, name, time.Now())
+	return name
 }
 
 func providerForGroupMetadata(registry *channel.Registry, providerKey string) (channel.GroupMetadataProvider, bool) {

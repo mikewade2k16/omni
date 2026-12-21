@@ -13,13 +13,16 @@ import (
 
 // Defaults do worker (canonico §8 / OMNI-F3.2).
 const (
-	defaultBatch         = 10
-	defaultInterval      = 1 * time.Second
-	defaultJobTimeout    = 60 * time.Second
-	defaultStuckAfter    = 10 * time.Minute // presa = processing com locked_at > 10min
-	defaultStuckInterval = 5 * time.Minute  // ciclo do monitor
-	defaultStuckLimit    = 20               // ate 20 presas liberadas por ciclo
-	defaultStuckAccounts = 50               // teto de contas inspecionadas por ciclo
+	defaultBatch      = 10
+	defaultInterval   = 1 * time.Second
+	defaultJobTimeout = 60 * time.Second
+	defaultStuckAfter = 10 * time.Minute // presa = processing com locked_at > 10min
+
+	releaseOnShutdownTimeout = 5 * time.Second
+	errReleasedOnShutdown    = "devolvido sem rodar no desligamento da API"
+	defaultStuckInterval     = 5 * time.Minute // ciclo do monitor
+	defaultStuckLimit        = 20              // ate 20 presas liberadas por ciclo
+	defaultStuckAccounts     = 50              // teto de contas inspecionadas por ciclo
 )
 
 // Config parametriza o Worker. Campo zero => default.
@@ -196,15 +199,31 @@ func (w *Worker) RunOnce(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	for _, job := range claimed {
+	for index, job := range claimed {
 		if ctx.Err() != nil {
-			// Shutdown no meio do lote: o que sobrou fica em processing e o monitor
-			// de presas devolve para pending. Nao marcamos nada com contexto morto.
+			// Shutdown no meio do lote: devolve na hora o que nem começou (senão fica em
+			// processing até o monitor de presas, 10 min depois; num deploy isso atrasava
+			// as respostas da IA). Contexto próprio e curto: o do worker já morreu.
+			w.releaseUnstarted(context.WithoutCancel(ctx), claimed[index:])
 			return len(claimed), nil
 		}
 		w.process(ctx, job)
 	}
 	return len(claimed), nil
+}
+
+// releaseUnstarted devolve para pending, com run_after agora, jobs reivindicados que
+// não chegaram a rodar. A tentativa já contada no claim fica (folga de max_attempts).
+func (w *Worker) releaseUnstarted(parent context.Context, jobs []Job) {
+	ctx, cancel := context.WithTimeout(parent, releaseOnShutdownTimeout)
+	defer cancel()
+	now := time.Now()
+	for _, job := range jobs {
+		if err := w.store.Reschedule(ctx, job.AccountID, job.ID, now, errReleasedOnShutdown); err != nil {
+			w.log("warn", "devolver job no desligamento falhou",
+				"account_id", job.AccountID, "job_id", job.ID, "error", err.Error())
+		}
+	}
 }
 
 // process executa um job e resolve o desfecho: done, backoff ou dead-letter.
