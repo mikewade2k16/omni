@@ -32,10 +32,12 @@ export function useFinanceConfigEditor() {
     categories: FinanceCategoryConfig[]
     fixedAccounts: FinanceFixedAccountConfig[]
     recurringEntries: FinanceRecurringEntryConfig[]
+    reminderEmails: string[]
   }>({
     categories: [],
     fixedAccounts: [],
     recurringEntries: [],
+    reminderEmails: [],
   })
 
   const clientRecurringEntries = ref<FinanceRecurringClientEntry[]>([])
@@ -132,6 +134,7 @@ export function useFinanceConfigEditor() {
       members: (item.members || []).map((member) => ({ ...member })),
     }))
     configDraft.recurringEntries = (source.recurringEntries || []).map((item) => ({ ...item }))
+    configDraft.reminderEmails = [...(source.reminderEmails || [])]
   }
 
   function buildConfigPersistPayload() {
@@ -143,6 +146,7 @@ export function useFinanceConfigEditor() {
         members: (account.members || []).map((member) => ({ ...member })),
       })),
       recurringEntries: configDraft.recurringEntries.map((entry) => ({ ...entry })),
+      reminderEmails: [...configDraft.reminderEmails],
     }
   }
 

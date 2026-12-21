@@ -2,6 +2,8 @@ package observability
 
 import (
 	"time"
+
+	"github.com/mikewade2k16/lista-da-vez/back/internal/platform/emailview"
 )
 
 const (
@@ -110,11 +112,23 @@ func filterReason(items []notifyItem, reason string) []notifyItem {
 	return out
 }
 
-func testDigest(link string, now time.Time) (subject, body string) {
-	body = "Este é um e-mail de teste dos alertas do Omni, enviado em " + now.In(brt).Format("02/01/2006 15:04") + ".\n" +
-		"Se você o recebeu, o canal de e-mail está funcionando.\n"
-	if link != "" {
-		body += "\nPainel: " + link + "\n"
+// testEmail é o e-mail de teste (POST /alerts/test), no mesmo layout dos avisos.
+func testEmail(prefix, link string, now time.Time) outgoingEmail {
+	m := emailview.Message{
+		Preheader: "Se chegou, o canal de e-mail está funcionando.",
+		Tone:      emailview.ToneOK,
+		Badge:     "Teste",
+		Title:     "Os avisos do Omni estão chegando",
+		Intro:     "Este é um e-mail de teste, enviado em " + now.In(brt).Format("02/01/2006 às 15:04") + ". Se você o recebeu, o canal de e-mail está funcionando.",
+		Blocks: []emailview.Block{{Heading: "O que você vai receber", Steps: []string{
+			"Na hora: só problemas urgentes, que afetam clientes agora.",
+			"Quando um problema se repete: um aviso por semana, no máximo.",
+			"Toda semana: um resumo com tudo o que aconteceu.",
+		}}},
+		Footer: "Monitoramento do Omni.",
 	}
-	return "[Omni] Teste de alertas", body
+	if link != "" {
+		m.Primary = &emailview.Link{Label: "Abrir no painel", URL: link}
+	}
+	return renderEmail(prefix, composedEmail{Subject: "Teste de avisos", Message: m})
 }

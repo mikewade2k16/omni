@@ -292,7 +292,7 @@ func TestSettingsProviderCacheAndDefaults(t *testing.T) {
 	if st.Alerts.RenotifyMinutes != 120 || len(st.Alerts.Recipients) != 1 || st.Email.Group || st.Email.SubjectPrefix != "[Teste]" {
 		t.Errorf("valores do banco: %+v %+v", st.Alerts, st.Email)
 	}
-	if st.Weekly.Enabled || st.Weekly.Hour != 8 || st.Weekly.Weekday != 1 {
+	if !st.Weekly.Enabled || st.Weekly.Hour != 8 || st.Weekly.Weekday != 1 || st.Alerts.MinSeverity != sevHigh || st.Alerts.Recurring.PerDay != 3 || st.Alerts.Recurring.PerWeek != 5 {
 		t.Errorf("padrão semanal: %+v", st.Weekly)
 	}
 	reads := src.reads

@@ -59,7 +59,6 @@ import (
 	"github.com/mikewade2k16/lista-da-vez/back/internal/platform/config"
 	"github.com/mikewade2k16/lista-da-vez/back/internal/platform/events"
 	"github.com/mikewade2k16/lista-da-vez/back/internal/platform/httpapi"
-	"github.com/mikewade2k16/lista-da-vez/back/internal/platform/mailer"
 	"github.com/mikewade2k16/lista-da-vez/back/internal/platform/modules"
 	"github.com/mikewade2k16/lista-da-vez/back/internal/platform/observability"
 	"github.com/mikewade2k16/lista-da-vez/back/internal/platform/secretbox"
@@ -334,11 +333,9 @@ func BuildHTTPHandler(ctx context.Context, bg *background.Group, cfg config.Conf
 	}
 	// Painel de observabilidade (platform_admin) + coletor do front (logado).
 	observabilityStore := observabilitymodule.NewStore(pool)
-	observabilityAlerts := observabilitymodule.NewAlerts(observabilityStore, mailer.New(mailer.Config{
-		Host: cfg.SMTPHost, Port: cfg.SMTPPort, Username: cfg.SMTPUsername, Password: cfg.SMTPPassword,
-		FromEmail: cfg.SMTPFromEmail, FromName: cfg.SMTPFromName, TLSMode: mailer.TLSMode(cfg.SMTPTLSMode),
-		InsecureSkipVerify: cfg.SMTPInsecureSkipVerify, Timeout: cfg.SMTPTimeout,
-	}), observabilitymodule.AlertConfigFromEnv(cfg.WebAppURL), logger)
+	noticeMailer, weeklyBills := newNoticeMailer(cfg), &financeWeeklyBills{} // alertas + lembretes do Finance
+	observabilityAlerts := observabilitymodule.NewAlerts(observabilityStore, noticeMailer,
+		observabilitymodule.AlertConfigFromEnv(cfg.WebAppURL), logger).WithBills(weeklyBills)
 	if obs.Enabled() {
 		// Para com o contexto raiz (shutdown).
 		observabilityAlerts.Start(ctx)
@@ -519,7 +516,8 @@ func BuildHTTPHandler(ctx context.Context, bg *background.Group, cfg config.Conf
 		// createTask/vincular/desvincular + taskId no EventView). WithPublisher injeta o
 		// realtimeService como transporte do canal calendar:account:{id} (contrato C11:
 		// o Service publica create/update/delete evento, notas, day media, config e plano).
-		financeModule := finance.New(omnichannelSecretBox).WithAssistantResolver(financeCredentialResolver(automationModule)).WithOriginalFiles(financeOriginalFiles(storageModule, cfg))
+		financeModule := finance.New(omnichannelSecretBox).WithAssistantResolver(financeCredentialResolver(automationModule)).WithOriginalFiles(financeOriginalFiles(storageModule, cfg)).WithBillReminders(noticeMailer, cfg.WebAppURL, observabilityAlerts.AdminRecipients)
+		weeklyBills.module = financeModule
 		accountingCatalog := core.NewModuleAccess(pool)
 		accountingChecker := auth.NewPostgresAccountMemberChecker(pool)
 		accountingModule := accounting.New(accountingPolicy{checker: accountingChecker, catalog: accountingCatalog}).WithPersonalReader(accountingPersonalReader{module: financeModule, catalog: accountingCatalog, checker: accountingChecker}).WithArtifacts(accountingStorage{module: storageModule}).WithArtifactReader(accountingStorage{module: storageModule}).WithKnowledgePorts(accountingKnowledgePorts(privateOriginals{storage: storageModule, dir: cfg.PrivateFilesDir})).WithObligationFinance(accountingObligationFinance{module: financeModule, authorize: plusAuthorizer(accountingChecker, accountingCatalog)})

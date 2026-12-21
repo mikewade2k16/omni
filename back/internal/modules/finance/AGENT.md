@@ -49,6 +49,8 @@ bypass do guard. Conta obrigatória e validada por membership; handlers usam som
 - `GET /v1/finance/config?coreTenantId=` -> `ConfigData`.
 - `PUT /v1/finance/config` -> `ConfigData` (full-replace).
 - `GET /v1/finance/config/recurring-clients` -> `[RecurringClient]`.
+- `GET /v1/finance/bills?coreTenantId=&period=YYYY-MM` -> contas fixas com vencimento do mes (`finance.sheets.view`).
+- `PUT|DELETE /v1/finance/bills/{id}/paid` (corpo/query `coreTenantId`, `period`) -> marca/desmarca paga (`finance.sheets.manage`); 404 `fixed_account_not_found`, 400 `invalid_period`.
 
 ## Permissoes (catalogo, no banco via SyncCatalog)
 
@@ -441,3 +443,22 @@ em `finance.plus_llm_runs`: falhas `provider_unavailable`/`invalid_response` seg
 último `completed`/`insufficient_evidence`, na última hora (`stale_context` e `reserved` são
 neutros). Índice parcial `finance_plus_llm_runs_completed_idx` (migration 0339). Só contagem e
 horários. Ao criar status novo no ledger, revisar essa lista.
+
+## Contas a pagar e lembretes (2026-12-21; migrations 0352 e 0353)
+
+- `finance.fixed_accounts.due_day` (1..31, dia maior que o mes cai no ultimo dia), `remind` e
+  `infra` (0353). `remind` so fica ligado com `dueDay` valido.
+- Destinatarios (`store_bills.go` `billManagers` + `bill_recipients.go`): usuarios ativos da
+  account com `finance.sheets.manage` efetiva (papeis + override allow, menos deny; o bypass de
+  platform_admin nao conta) + `finance.config_state.reminder_emails` (extras, ate 10; ausente no
+  PUT conserva o gravado; invalido -> 400 `invalid_reminder_email`). Conta `infra` soma os e-mails
+  do admin (`WithBillReminders(..., admins)`; em `platform/app` = destinatarios dos alertas da
+  observabilidade). Sem nenhum destinatario, nao envia.
+- Paga: linha em `finance.fixed_account_payments` (`source=manual`) ou linha efetivada da conta
+  numa planilha do mesmo periodo (`source=sheet`). Sem FK: o PUT de config e full-replace.
+- Valor da conta: `default_amount` ou soma dos membros. Contas `entrada` nao entram.
+- `bill_reminders.go`: a cada 15 min, a partir das 8h (America/Sao_Paulo), envia lembrete 3/2/1 dias
+  antes, no dia e ate 3 dias depois, uma vez por etapa (`finance.fixed_account_reminders`, claim
+  antes do envio, liberado se o SMTP falhar). Conta paga nao recebe lembrete.
+- `UpcomingBills` alimenta o resumo semanal da observabilidade (contas cujos destinatarios incluem
+  os do semanal; as de infraestrutura entram por causa do admin).

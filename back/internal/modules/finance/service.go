@@ -39,6 +39,14 @@ type ConfigStore interface {
 type Service struct {
 	sheets SheetStore
 	config ConfigStore
+	bills  BillStore       // contas a pagar (bills.go); nil = sem a funcionalidade
+	admins AdminRecipients // e-mails do admin para contas de infraestrutura
+}
+
+// WithBills liga as contas a pagar e os lembretes.
+func (s *Service) WithBills(store BillStore) *Service {
+	s.bills = store
+	return s
 }
 
 // NewService injeta os stores.

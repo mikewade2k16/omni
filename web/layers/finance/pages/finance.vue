@@ -7,6 +7,7 @@ import { InputsOmniSelectMenuInput as OmniSelectMenuInput } from '#components'
 // (/v1/finance/*) — mock BFF removido em AC-12.
 import { useCoreAccountStore } from '../../core/stores/account'
 import FinanceAccountScope from '../components/fiscal/FinanceAccountScope.vue'
+import FinanceBillsCard from '../components/finance/FinanceBillsCard.vue'
 import AdminPageHeader from '../../core/components/admin/AdminPageHeader.vue'
 import { useFinanceConfigEditor, FINANCE_CONFIG_KEY } from '../composables/useFinanceConfigEditor'
 import { useFinanceSheetEditor } from '../composables/useFinanceSheetEditor'
@@ -122,6 +123,8 @@ async function applyCurrentConfig() {
       title="Erro"
       :description="errorMessage"
     />
+
+    <FinanceBillsCard :can-manage="canManageSheets" @open-config="openConfigPanel" />
 
     <div class="finances-page__mobile-navigation">
       <label for="finance-mobile-sheet">Planilha</label>

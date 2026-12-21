@@ -1,13 +1,18 @@
-// Package mailer envia e-mails de texto simples por SMTP (STARTTLS, TLS implícito
-// ou sem TLS). É um transporte genérico: quem monta assunto e corpo é o chamador.
+// Package mailer envia e-mails por SMTP (STARTTLS, TLS implícito ou sem TLS), em
+// texto simples ou texto + HTML (multipart/alternative). É um transporte genérico:
+// quem monta assunto e corpo é o chamador.
 package mailer
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/tls"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"mime"
+	"mime/quotedprintable"
 	"net"
 	"net/mail"
 	"net/smtp"
@@ -106,6 +111,29 @@ func (m *Mailer) Send(ctx context.Context, to []string, subject, textBody string
 	return m.deliver(ctx, recipients, []byte(message))
 }
 
+// SendHTML envia texto + HTML (multipart/alternative): o cliente de e-mail mostra o
+// HTML e cai no texto quando não renderiza HTML. htmlBody vazio = Send.
+func (m *Mailer) SendHTML(ctx context.Context, to []string, subject, textBody, htmlBody string) error {
+	if strings.TrimSpace(htmlBody) == "" {
+		return m.Send(ctx, to, subject, textBody)
+	}
+	if !m.Configured() {
+		return ErrNotConfigured
+	}
+	recipients := cleanRecipients(to)
+	if len(recipients) == 0 {
+		return errors.New("mailer: sem destinatarios")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	message, err := m.buildAlternative(recipients, subject, textBody, htmlBody)
+	if err != nil {
+		return err
+	}
+	return m.deliver(ctx, recipients, []byte(message))
+}
+
 func cleanRecipients(values []string) []string {
 	out := make([]string, 0, len(values))
 	for _, value := range values {
@@ -118,22 +146,73 @@ func cleanRecipients(values []string) []string {
 }
 
 func (m *Mailer) buildMessage(recipients []string, subject, body string) string {
-	toHeaders := make([]string, 0, len(recipients))
-	for _, recipient := range recipients {
-		toHeaders = append(toHeaders, formatAddress("", recipient))
-	}
-	lines := []string{
-		"From: " + formatAddress(m.config.FromName, m.config.FromEmail),
-		"To: " + strings.Join(toHeaders, ", "),
-		"Subject: " + mimeHeader(subject),
-		"MIME-Version: 1.0",
+	lines := append(m.headers(recipients, subject),
 		"Content-Type: text/plain; charset=UTF-8",
 		"Content-Transfer-Encoding: 8bit",
 		"",
 		strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\n", "\r\n"),
 		"",
-	}
+	)
 	return strings.Join(lines, "\r\n")
+}
+
+func (m *Mailer) headers(recipients []string, subject string) []string {
+	toHeaders := make([]string, 0, len(recipients))
+	for _, recipient := range recipients {
+		toHeaders = append(toHeaders, formatAddress("", recipient))
+	}
+	return []string{
+		"From: " + formatAddress(m.config.FromName, m.config.FromEmail),
+		"To: " + strings.Join(toHeaders, ", "),
+		"Subject: " + mimeHeader(subject),
+		"MIME-Version: 1.0",
+	}
+}
+
+// buildAlternative monta a mensagem multipart/alternative (texto primeiro, HTML por
+// último, como manda a RFC 2046). As duas partes vão em quoted-printable, que evita
+// linhas acima de 998 bytes no HTML.
+func (m *Mailer) buildAlternative(recipients []string, subject, textBody, htmlBody string) (string, error) {
+	boundary, err := newBoundary()
+	if err != nil {
+		return "", err
+	}
+	lines := append(m.headers(recipients, subject),
+		"Content-Type: multipart/alternative; boundary=\""+boundary+"\"",
+		"",
+	)
+	var b strings.Builder
+	b.WriteString(strings.Join(lines, "\r\n"))
+	for _, part := range []struct{ kind, body string }{{"text/plain", textBody}, {"text/html", htmlBody}} {
+		encoded, err := quotedPrintable(part.body)
+		if err != nil {
+			return "", err
+		}
+		fmt.Fprintf(&b, "\r\n--%s\r\nContent-Type: %s; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n%s\r\n", boundary, part.kind, encoded)
+	}
+	fmt.Fprintf(&b, "\r\n--%s--\r\n", boundary)
+	return b.String(), nil
+}
+
+func newBoundary() (string, error) {
+	raw := make([]byte, 12)
+	if _, err := rand.Read(raw); err != nil {
+		return "", fmt.Errorf("mailer: falha ao gerar boundary: %w", err)
+	}
+	return "omni-" + hex.EncodeToString(raw), nil
+}
+
+func quotedPrintable(body string) (string, error) {
+	var buf bytes.Buffer
+	writer := quotedprintable.NewWriter(&buf)
+	normalized := strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\n", "\r\n")
+	if _, err := writer.Write([]byte(normalized)); err != nil {
+		return "", fmt.Errorf("mailer: falha ao codificar o corpo: %w", err)
+	}
+	if err := writer.Close(); err != nil {
+		return "", fmt.Errorf("mailer: falha ao codificar o corpo: %w", err)
+	}
+	return buf.String(), nil
 }
 
 // mimeHeader codifica o assunto (RFC 2047) e remove quebras de linha para evitar

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ObservabilityEmailPreview from '~/components/admin/observability/ObservabilityEmailPreview.vue'
 import ObservabilitySettingsBlock from '~/components/admin/observability/ObservabilitySettingsBlock.vue'
 import { useBlockSaver } from '~/composables/useObservabilitySettings'
 import type { ObsEmailSettings, ObsSettings, ObsTextPreview } from '~/types/observability-settings'
@@ -73,7 +74,14 @@ async function showPreview() {
     </div>
 
     <USwitch v-model="draft.group" label="Agrupar os alertas da rodada em um único e-mail" />
-    <USwitch v-model="draft.includeResolved" label="Avisar também quando um alerta for resolvido" />
+    <USwitch
+      v-model="draft.includeResolved"
+      label="Avisar quando um problema já avisado voltar ao normal"
+    />
+    <p class="obs-hint">
+      Só para alertas que chegaram a virar e-mail. O que se resolve sozinho antes disso vai só para
+      o resumo semanal.
+    </p>
 
     <div class="obs-field">
       <span class="obs-field__label">Seções do e-mail</span>
@@ -124,15 +132,10 @@ async function showPreview() {
     </div>
 
     <p v-if="previewError" class="obs-hint obs-text--bad">{{ previewError }}</p>
-    <div v-if="previewData" class="obs-preview">
-      <div class="obs-preview__subject">
-        <span class="obs-muted">Assunto:</span>
-        <strong>{{ previewData.subject }}</strong>
-      </div>
-      <pre class="obs-preview__text">{{ previewData.text }}</pre>
+    <ObservabilityEmailPreview v-if="previewData" :preview="previewData">
       <p class="obs-hint">
         Prévia com alertas de exemplo; os e-mails reais usam os dados do momento.
       </p>
-    </div>
+    </ObservabilityEmailPreview>
   </ObservabilitySettingsBlock>
 </template>

@@ -18,10 +18,16 @@ interface FinanceConfigState {
   categories: FinanceCategoryConfig[]
   fixedAccounts: FinanceFixedAccountConfig[]
   recurringEntries: FinanceRecurringEntryConfig[]
+  reminderEmails?: string[]
   updatedAt: string
 }
 
 const FINANCE_CONFIG_API_BASE = '/v1/finance/config'
+
+function normalizeDueDay(value: unknown): number | null {
+  const day = Number(value)
+  return Number.isInteger(day) && day >= 1 && day <= 31 ? day : null
+}
 
 function normalizeText(value: unknown, max = 300) {
   return String(value ?? '')
@@ -79,6 +85,7 @@ export function useFinancesConfigManager() {
       categories?: FinanceCategoryConfig[]
       fixedAccounts?: FinanceFixedAccountConfig[]
       recurringEntries?: FinanceRecurringEntryConfig[]
+      reminderEmails?: string[]
     },
     accountId = coreAccount.activeAccountId,
   ) {
@@ -130,6 +137,9 @@ export function useFinancesConfigManager() {
                 })(),
                 defaultAmount: normalizeAmount(account.defaultAmount),
                 notes: normalizeText(account.notes, 500),
+                dueDay: normalizeDueDay(account.dueDay),
+                remind: Boolean(account.remind) && normalizeDueDay(account.dueDay) !== null,
+                infra: Boolean(account.infra),
                 members: Array.isArray(account.members)
                   ? account.members.map((member) => ({
                       id: normalizeFinanceEntityId(member.id),
@@ -145,6 +155,10 @@ export function useFinancesConfigManager() {
                 adjustmentAmount: normalizeAmount(entry.adjustmentAmount),
                 notes: normalizeText(entry.notes, 240),
               }))
+            : undefined,
+          // Ausente = o back mantém os destinatários gravados.
+          reminderEmails: Array.isArray(payload.reminderEmails)
+            ? payload.reminderEmails.map((email) => normalizeText(email, 254)).filter(Boolean)
             : undefined,
         },
       })) as FinanceConfigResponse

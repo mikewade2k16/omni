@@ -91,7 +91,8 @@ func (s *Service) PreviewEmail(raw []byte) (outgoingEmail, fieldErrors, error) {
 		return outgoingEmail{}, errs, nil
 	}
 	layout, _ := value.(EmailSettings)
-	return previewEmail(layout, s.alerts.cfg.panelLink(), time.Now()), nil, nil
+	st := s.alerts.settings.Peek()
+	return previewEmail(layout, s.alerts.cfg.panelLink(), time.Duration(st.Alerts.RenotifyMinutes)*time.Minute, time.Now()), nil, nil
 }
 
 // WeeklyPreview monta o relatório semanal com os dados de agora.
@@ -99,11 +100,11 @@ func (s *Service) WeeklyPreview(ctx context.Context) (map[string]string, error) 
 	if s.alerts == nil || s.alerts.settings == nil {
 		return nil, ErrSettingsUnavailable
 	}
-	subject, text, err := s.alerts.PreviewWeekly(ctx)
+	mail, err := s.alerts.PreviewWeekly(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return map[string]string{"subject": subject, "text": text}, nil
+	return map[string]string{"subject": mail.Subject, "text": mail.Body, "html": mail.HTML}, nil
 }
 
 // WeeklySend envia o relatório semanal agora.

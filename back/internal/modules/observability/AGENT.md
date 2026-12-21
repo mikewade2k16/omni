@@ -110,6 +110,7 @@ Notificação por e-mail (um e-mail agrupado por rodada): ao abrir, ao subir de 
 resolver (só se o alerta chegou a ser notificado). Falha de envio: `last_notify_error` e
 nova tentativa só após 5 min. Sem SMTP ou sem destinatários: avalia e grava, não envia e
 marca `last_notify_error = "email nao configurado"`. O corpo só tem ids, rotas e contagens.
+Desde 2026-12-21 a política acima é filtrada por `minSeverity` e pela reincidência (seção abaixo).
 
 | env                          | padrão | uso                                                                |
 | ---------------------------- | ------ | ------------------------------------------------------------------ |
@@ -130,6 +131,25 @@ recurso quebrado que não derruba a API: em 2026-11-27 o save de roteiros devolv
 `invalid_body` a todo "+ Linha" e só o cliente percebeu. `deploy_regression` lê `obs.deploys`
 (gravado pelo `run-deploy`) e compara erros por rota antes e depois do último deploy.
 `container_down` usa `ShouldBeUp`; jobs sem policy e saídas limpas não geram alerta.
+
+## E-mails legíveis, reincidência e contas (2026-12-21; migration 0351)
+
+- E-mails em HTML + texto (`platform/emailview`, `mailer.SendHTML`, multipart/alternative).
+  Texto em linguagem simples por regra em `alerts_copy.go` (o que aconteceu, o que muda
+  para quem usa, o que fazer); a parte técnica fica recolhida no fim.
+- `alerts.minSeverity` (padrão `high`): abaixo disso não há e-mail na hora, só no semanal.
+- "Voltou ao normal" só sai para alerta que já recebeu e-mail (e com `email.includeResolved`).
+  O que abre e resolve sem aviso aparece só no resumo semanal.
+- `alerts.recurring` (`enabled`, `perDay` 3, `perWeek` 5): o mesmo fingerprint reaberto N vezes
+  em 24 h ou M vezes em 7 dias gera um e-mail "Se repete" (`alerts_recurring.go`), no máximo um
+  a cada 7 dias por fingerprint (`obs.alert_recurrences`). Depois disso, aberturas não críticas do
+  mesmo alerta não mandam e-mail (crônico); piora de severidade ainda avisa.
+- Semanal ligado por padrão (`weeklyReport.enabled=true` quando não gravado). Em HTML: pedem
+  atenção, urgentes da semana, resolveram sozinhos, contas a pagar (Finance, via
+  `WithBills`/`FinanceBills`, só contas cujos destinatários incluem os do semanal) e a parte técnica.
+- Previews (`/settings/email/preview`, `/reports/weekly/preview`) devolvem também `html`.
+- `Alerts.AdminRecipients` expõe os destinatários dos alertas; o Finance os usa nos lembretes
+  das contas fixas marcadas como infraestrutura.
 
 ## Configurações pelo painel (2.1 a 2.3; migration 0333)
 
@@ -155,7 +175,7 @@ nem credenciais. Independente do semanal de performance ja existente.
 | `GET /reports/weekly/preview`                         | `{subject,text}` do relatório com os dados de agora                               |
 | `POST /reports/weekly/send`                           | envia agora (204; 409 `alerts_not_configured`; 502)                               |
 
-Arquivos: `settings.go` (tipos, catálogo de 29 regras, validação, silêncio, aplicação de regra),
+Arquivos: `settings.go` (tipos, validação, silêncio), `settings_rules.go` (catálogo de 29 regras e aplicação por regra),
 `settings_provider.go` (cache de 60 s, `Invalidate` após PUT, valor gravado inválido = padrão da
 chave), `store_settings.go`, `service_settings.go`, `http_settings.go` (rotas em
 `registerSettingsRoutes`), `alerts_email.go` (layout e prévia), `report_weekly.go` +

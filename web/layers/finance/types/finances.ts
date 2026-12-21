@@ -114,6 +114,10 @@ export interface FinanceFixedAccountConfig {
   defaultAmount: number
   notes: string
   members: FinanceFixedAccountMember[]
+  // Dia de vencimento (1..31; null = sem vencimento) e lembrete por e-mail.
+  dueDay?: number | null
+  remind?: boolean
+  infra?: boolean
 }
 
 export interface FinanceConfigData {
@@ -121,7 +125,31 @@ export interface FinanceConfigData {
   categories: FinanceCategoryConfig[]
   fixedAccounts: FinanceFixedAccountConfig[]
   recurringEntries: FinanceRecurringEntryConfig[]
+  // Quem recebe os lembretes das contas fixas deste escopo (vazio = sem lembrete).
+  reminderEmails?: string[]
   updatedAt: string
+}
+
+// Conta fixa no mês (GET /v1/finance/bills). paidSource: manual (marcada) ou sheet
+// (linha efetivada na planilha do mês).
+export interface FinanceBill {
+  fixedAccountId: string
+  name: string
+  notes: string
+  amount: number
+  dueDay: number
+  dueDate: string
+  period: string
+  remind: boolean
+  infra?: boolean
+  paid: boolean
+  paidAt?: string
+  paidSource?: 'manual' | 'sheet'
+}
+
+export interface FinanceBillsResponse {
+  status: 'success'
+  data: { bills: FinanceBill[] }
 }
 
 export interface FinanceConfigResponse {

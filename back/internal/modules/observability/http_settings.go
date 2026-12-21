@@ -84,7 +84,7 @@ func (h *httpHandler) previewEmail(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		settingsRespond(w, r, nil, err)
 	default:
-		settingsRespond(w, r, map[string]string{"subject": preview.Subject, "text": preview.Body}, nil)
+		settingsRespond(w, r, map[string]string{"subject": preview.Subject, "text": preview.Body, "html": preview.HTML}, nil)
 	}
 }
 

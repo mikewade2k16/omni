@@ -107,40 +107,56 @@ func TestSummarizeDeploys(t *testing.T) {
 
 func TestBuildWeeklyReport(t *testing.T) {
 	loc, _ := loadZone("America/Sao_Paulo")
+	to := time.Date(2026, 11, 24, 8, 0, 0, 0, loc)
+	occ := func(fp, rule, sev string, ago time.Duration, open bool) occurrence {
+		item := occurrence{Fingerprint: fp, Rule: rule, Severity: sev, Title: rule, FirstSeen: to.Add(-ago), Open: open, Detail: map[string]any{}}
+		if !open {
+			end := item.FirstSeen.Add(10 * time.Minute)
+			item.ResolvedAt = &end
+		}
+		return item
+	}
+	var items []occurrence
+	for i := 0; i < 6; i++ { // se repete: 6 vezes na semana
+		items = append(items, occ("automation_whatsapp_down:default", "automation_whatsapp_down", sevMedium, time.Duration(100-i*10)*time.Hour, i == 5))
+	}
+	items = append(items, occ("container_down:omni-web-1", "container_down", sevCritical, 60*time.Hour, false))
+	items = append(items, occ("slow_route:GET /v1/feedback", "slow_route", sevMedium, 30*time.Hour, false))
 	data := weeklyData{
-		From: time.Date(2026, 11, 17, 8, 0, 0, 0, loc), To: time.Date(2026, 11, 24, 8, 0, 0, 0, loc),
-		Cur:    trafficWeek{Calls: 1000, P95Ms: 440, LiveTotal: 900, Live5xx: 9},
-		Prev:   trafficWeek{Calls: 800, P95Ms: 400, LiveTotal: 700, Live5xx: 7},
-		Worse:  []routeDelta{{Route: "GET /lenta", PrevP95: 300, CurP95: 900, Calls: 120}},
-		Better: []routeDelta{{Route: "GET /rapida", PrevP95: 900, CurP95: 300, Calls: 80}},
-
-		AlertsOpened:   map[string]int64{sevHigh: 2, sevCritical: 1},
-		AlertsOpenNow:  1,
-		AlertsResolved: 2,
-		AlertsTopRules: []namedCount{{Name: "slow_route", Count: 2}},
-		FindingsOpen:   map[string]int64{sevHigh: 3, sevLow: 1}, FindingsOverdue: 2,
+		From: time.Date(2026, 11, 17, 8, 0, 0, 0, loc), To: to,
+		Cur:          trafficWeek{Calls: 1000, P95Ms: 440, LiveTotal: 900, Live5xx: 9},
+		Prev:         trafficWeek{Calls: 800, P95Ms: 400, LiveTotal: 700, Live5xx: 7},
+		Worse:        []routeDelta{{Route: "GET /lenta", PrevP95: 300, CurP95: 900, Calls: 120}},
+		AlertsOpened: map[string]int64{sevHigh: 2, sevCritical: 1},
+		FindingsOpen: map[string]int64{sevHigh: 3, sevLow: 1}, FindingsOverdue: 2,
 		Deploys: deployWeek{Count: 4, Failed: 1, MedianMs: 200000},
 		Run:     &runNotes{ID: "20261123-120510", At: time.Date(2026, 11, 23, 12, 5, 0, 0, time.UTC), Scores: []moduleScore{{"crm", 90}, {"bi", 70}}},
+		Groups:  groupOccurrences(items, to),
+		Bills:   []UpcomingBill{{Name: "VPS", DueDate: time.Date(2026, 11, 26, 0, 0, 0, 0, loc), Amount: 1234.5}},
 	}
-	subject, text := buildWeeklyReport(data, "[Omni]", "https://app/x", loc)
-	if subject != "[Omni] Relatório semanal - 17/11 a 24/11" {
-		t.Errorf("assunto: %q", subject)
+	mail := buildWeeklyReport(data, "[Omni]", "https://app/x", loc, RecurringSettings{})
+	if mail.Subject != "[Omni] Sua semana no Omni: 1 ponto pede atenção (17/11 a 24/11)" {
+		t.Errorf("assunto: %q", mail.Subject)
 	}
 	for _, want := range []string{
-		"p95: 440 ms (semana anterior: 400 ms, +10%)", "Erros 5xx: 1.00% (9 de 900)", "1. GET /lenta: 300 ms -> 900 ms (+200%, 120 chamadas)",
-		"ROTAS QUE MELHORARAM", "Abertos na semana: 3 (1 critico, 2 alto)", "Resolvidos na semana: 2; abertos agora: 1",
-		"Slow", "Abertos: 4 (3 alto, 1 baixo)", "Com prazo vencido: 2", "4 deploy(s), 1 com falha", "Nota média: 80", "  - bi: 70", "Painel: https://app/x",
+		"PEDEM ATENÇÃO", "O WhatsApp da automação está fora do ar (6×)", "Ainda acontecendo agora",
+		"URGENTES DA SEMANA (JÁ RESOLVIDOS)", "O site do Omni está fora do ar: 1 vez · 10 min",
+		"RESOLVERAM SOZINHOS", "A tela de feedback está demorando para carregar: 1×",
+		"- 1 urgentes", "- 1 resolvidos sozinhos",
+		"VPS · vence qui, 26/11: R$ 1.234,50",
+		"Tempo de resposta (p95): 440 ms (+10%)", "Piorou: GET /lenta: 300 → 900 ms", "Achados de segurança abertos: 4, 2 com prazo vencido",
+		"Deploys: 4, 1 com falha", "nota média 80 (menor: bi 70)", "Ver a semana no painel: https://app/x",
 	} {
-		if want == "Slow" {
-			want = "Rota lenta (p95): 2 vez(es)"
-		}
-		if !strings.Contains(text, want) {
-			t.Errorf("sem %q:\n%s", want, text)
+		if !strings.Contains(mail.Body, want) {
+			t.Errorf("sem %q:\n%s", want, mail.Body)
 		}
 	}
-	empty, emptyText := buildWeeklyReport(weeklyData{From: data.From, To: data.To, AlertsOpened: map[string]int64{}, FindingsOpen: map[string]int64{}}, "", "", loc)
-	if strings.HasPrefix(empty, " ") || !strings.Contains(emptyText, "Sem dados de requisições") || !strings.Contains(emptyText, "Nenhum deploy") || !strings.Contains(emptyText, "Nenhuma execução completa") {
-		t.Errorf("relatório vazio:\n%s\n%s", empty, emptyText)
+	if mail.HTML == "" {
+		t.Error("sem HTML")
+	}
+	empty := buildWeeklyReport(weeklyData{From: data.From, To: data.To, AlertsOpened: map[string]int64{}, FindingsOpen: map[string]int64{}}, "", "", loc, RecurringSettings{})
+	if !strings.HasPrefix(empty.Subject, "Sua semana no Omni: tudo certo") || !strings.Contains(empty.Body, "sem dados na semana") || !strings.Contains(empty.Body, "nenhum na semana") || !strings.Contains(empty.Body, "nenhuma completa") {
+		t.Errorf("relatório vazio:\n%s\n%s", empty.Subject, empty.Body)
 	}
 }
 

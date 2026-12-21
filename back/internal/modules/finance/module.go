@@ -2,8 +2,12 @@ package finance
 
 import (
 	"context"
-	"github.com/mikewade2k16/lista-da-vez/back/internal/platform/llm"
+	"log/slog"
 	"net/http"
+	"strings"
+	"time"
+
+	"github.com/mikewade2k16/lista-da-vez/back/internal/platform/llm"
 
 	"github.com/mikewade2k16/lista-da-vez/back/internal/modules/auth"
 	"github.com/mikewade2k16/lista-da-vez/back/internal/platform/events"
@@ -22,6 +26,26 @@ type Module struct {
 	box               *secretbox.Box
 	assistantResolver AssistantCredentialResolver
 	originals         OriginalFiles
+	reminderMailer    ReminderMailer
+	reminderBaseURL   string
+	reminderAdmins    AdminRecipients
+}
+
+// WithBillReminders liga os lembretes de contas fixas por e-mail (baseURL = WEB_APP_URL).
+// `admins` recebe também os lembretes das contas de infraestrutura (pode ser nil).
+func (m *Module) WithBillReminders(mailer ReminderMailer, baseURL string, admins AdminRecipients) *Module {
+	m.reminderMailer, m.reminderBaseURL = mailer, strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	m.reminderAdmins = admins
+	return m
+}
+
+// UpcomingBills: contas com lembrete que vencem em [from, to) para o resumo semanal da
+// observabilidade (só as dos destinatários informados). Antes do Build, nada.
+func (m *Module) UpcomingBills(ctx context.Context, recipients []string, from, to time.Time) ([]UpcomingBill, error) {
+	if m.handle == nil || m.handle.service == nil {
+		return nil, nil
+	}
+	return m.handle.service.UpcomingBills(ctx, recipients, from, to)
 }
 
 // WithOriginalFiles liga o storage privado dos originais de comprovantes.
@@ -89,7 +113,9 @@ func (m *Module) RoleTemplates() []modules.RoleTemplateDef {
 func (m *Module) Build(deps modules.Dependencies) (modules.Handle, error) {
 	sheets := NewPostgresSheetStore(deps.Pool)
 	config := NewPostgresConfigStore(deps.Pool)
-	svc := NewService(sheets, config)
+	bills := NewPostgresBillStore(deps.Pool)
+	svc := NewService(sheets, config).WithBills(bills)
+	svc.admins = m.reminderAdmins
 
 	fiscal := NewFiscalService(NewPostgresFiscalStore(deps.Pool), m.box)
 	documents := newDocumentService(&DocumentStore{pool: deps.Pool}, fiscal)
@@ -97,6 +123,14 @@ func (m *Module) Build(deps modules.Dependencies) (modules.Handle, error) {
 	retentionCtx, stopRetention := context.WithCancel(context.Background())
 	if m.originals != nil {
 		go documents.runRetention(retentionCtx, deps.Logger)
+	}
+	if m.reminderMailer != nil {
+		logger := deps.Logger
+		if logger == nil {
+			logger = slog.Default()
+		}
+		reminders := &billReminders{store: bills, mailer: m.reminderMailer, admins: m.reminderAdmins, base: m.reminderBaseURL, logger: logger}
+		go reminders.run(retentionCtx)
 	}
 	m.handle = &handle{
 		documents:      documents,

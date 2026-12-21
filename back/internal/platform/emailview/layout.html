@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>{{.Title}}</title>
+</head>
+<body style="margin:0;padding:0;background:#F4F5F7;">
+{{if .Preheader}}<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#F4F5F7;">{{.Preheader}}</div>{{end}}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#F4F5F7;">
+<tr><td align="center" style="padding:16px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1B1F24;">
+<tr><td style="background:#FFFFFF;border-radius:16px;overflow:hidden;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr><td style="height:6px;line-height:6px;font-size:0;background:{{.P.Bar}};border-radius:16px 16px 0 0;">&nbsp;</td></tr>
+<tr><td style="padding:24px 22px 8px 22px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+<td style="font-size:14px;font-weight:700;color:#1B1F24;">{{.Brand}}</td>
+{{if .Badge}}<td align="right"><span style="display:inline-block;padding:4px 10px;border-radius:999px;background:{{.P.BadgeBg}};color:{{.P.BadgeFg}};font-size:12px;font-weight:700;">{{.Badge}}</span></td>{{end}}
+</tr></table>
+</td></tr>
+<tr><td style="padding:10px 22px 0 22px;">
+{{if .Eyebrow}}<p style="margin:0 0 6px 0;font-size:13px;font-weight:600;color:#5B6470;">{{.Eyebrow}}</p>{{end}}
+<h1 style="margin:0;font-size:24px;line-height:1.25;font-weight:700;color:#1B1F24;">{{.Title}}</h1>
+{{if .Intro}}<p style="margin:10px 0 0 0;font-size:16px;line-height:1.5;color:#3D4550;">{{.Intro}}</p>{{end}}
+</td></tr>
+{{range .BlockViews}}
+<tr><td style="padding:20px 22px 0 22px;">
+{{if .Box}}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="background:#F7F8FA;border-radius:12px;padding:16px;">{{end}}
+{{if .Heading}}<p style="margin:0 0 8px 0;font-size:13px;font-weight:700;color:#3D4550;">{{.Heading}}</p>{{end}}
+{{if .Text}}<p style="margin:0;font-size:15px;line-height:1.5;color:#1B1F24;">{{.Text}}</p>{{end}}
+{{if .Stats}}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+{{$w := pct (len .Stats)}}{{range .Stats}}{{$t := tone .Tone}}<td width="{{$w}}" style="padding:0 4px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="background:{{$t.BadgeBg}};border-radius:12px;padding:12px 10px;"><div style="font-size:24px;font-weight:700;color:{{$t.BadgeFg}};">{{.Value}}</div><div style="font-size:12px;line-height:1.3;color:#3D4550;">{{.Label}}</div></td></tr></table></td>{{end}}
+</tr></table>{{end}}
+{{if .Steps}}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+{{range $i, $s := .Steps}}<tr><td width="34" valign="top" style="padding:4px 0;"><div style="width:24px;height:24px;line-height:24px;border-radius:12px;background:#1B1F24;color:#FFFFFF;font-size:13px;font-weight:700;text-align:center;">{{inc $i}}</div></td><td valign="top" style="padding:4px 0;font-size:15px;line-height:1.5;color:#1B1F24;">{{$s}}</td></tr>{{end}}
+</table>{{end}}
+{{if .Rows}}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+{{range .Rows}}<tr><td style="padding:10px 0;border-bottom:1px solid #EEF0F3;font-size:14px;line-height:1.4;color:#3D4550;">{{.Label}}</td><td align="right" style="padding:10px 0 10px 12px;border-bottom:1px solid #EEF0F3;font-size:14px;line-height:1.4;color:#1B1F24;{{if .Strong}}font-weight:700;{{end}}">{{.Value}}</td></tr>{{end}}
+</table>{{end}}
+{{if .BarViews}}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+{{range .BarViews}}<td valign="bottom" align="center" style="padding:0 3px;height:120px;">{{if gt .Value 0}}<div style="font-size:12px;font-weight:700;color:#1B1F24;padding-bottom:4px;">{{.Value}}</div>{{end}}<div style="height:{{.Height}}px;line-height:{{.Height}}px;font-size:0;border-radius:4px;background:{{if .Highlight}}#D97706{{else if gt .Value 0}}#F0B35E{{else}}#D5D9DF{{end}};">&nbsp;</div></td>{{end}}
+</tr><tr>
+{{range .BarViews}}<td align="center" style="padding:6px 3px 0 3px;font-size:11px;color:#5B6470;">{{.Label}}</td>{{end}}
+</tr></table>{{end}}
+{{range .Cards}}{{$t := tone .Tone}}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:8px;"><tr><td style="border:1px solid {{$t.SoftBorder}};border-radius:12px;padding:14px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="font-size:15px;font-weight:600;color:#1B1F24;">{{.Title}}</td>{{if .Value}}<td align="right" style="font-size:13px;font-weight:700;color:{{$t.BadgeFg}};white-space:nowrap;padding-left:8px;">{{.Value}}</td>{{end}}</tr></table>
+{{if .Text}}<p style="margin:4px 0 0 0;font-size:14px;line-height:1.45;color:#3D4550;">{{.Text}}</p>{{end}}
+</td></tr></table>{{end}}
+{{if .Box}}</td></tr></table>{{end}}
+</td></tr>
+{{end}}
+{{if .Primary}}<tr><td style="padding:24px 22px 0 22px;"><a href="{{.Primary.URL}}" style="display:block;text-align:center;padding:14px;border-radius:12px;background:#1B1F24;color:#FFFFFF;font-size:16px;font-weight:600;text-decoration:none;">{{.Primary.Label}}</a></td></tr>{{end}}
+{{if .Secondary}}<tr><td style="padding:10px 22px 0 22px;"><a href="{{.Secondary.URL}}" style="display:block;text-align:center;padding:12px;border-radius:12px;background:#FFFFFF;border:1px solid #D5D9DF;color:#1B1F24;font-size:15px;font-weight:600;text-decoration:none;">{{.Secondary.Label}}</a></td></tr>{{end}}
+{{if .Note}}<tr><td style="padding:18px 22px 0 22px;font-size:14px;line-height:1.5;color:#3D4550;">{{.Note}}</td></tr>{{end}}
+{{if .Technical}}<tr><td style="padding:18px 22px 0 22px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-top:1px solid #E6E8EC;padding-top:14px;">
+<p style="margin:0 0 4px 0;font-size:12px;font-weight:600;color:#5B6470;">{{if .TechnicalLabel}}{{.TechnicalLabel}}{{else}}Para quem for investigar{{end}}</p>
+{{range .Technical}}<p style="margin:0;font-size:12px;line-height:1.5;color:#5B6470;font-family:Menlo,Consolas,monospace;word-break:break-word;">{{.}}</p>{{end}}
+</td></tr></table></td></tr>{{end}}
+<tr><td style="height:24px;line-height:24px;font-size:0;">&nbsp;</td></tr>
+</table>
+</td></tr>
+{{if or .Footer .FooterLink}}<tr><td style="padding:14px 12px 0 12px;font-size:12px;line-height:1.5;color:#5B6470;text-align:center;">{{.Footer}}{{if .FooterLink}} <a href="{{.FooterLink.URL}}" style="color:#1D4ED8;">{{.FooterLink.Label}}</a>{{end}}</td></tr>{{end}}
+</table>
+</td></tr>
+</table>
+</body>
+</html>
