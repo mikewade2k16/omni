@@ -15,4 +15,6 @@ Shutdown/panic (A-03): panic no handler vira falha (`errJobPanic`, sem valor do 
 no erro persistido; stack só no log) e segue a política de retry/dead-letter; panic no
 ciclo do loop é recuperado. Com o contexto cancelado, `RunOnce` não faz claim novo e o
 job em andamento roda com `context.WithoutCancel` (limitado por `JobTimeout`) e grava o
-desfecho; `Close()` espera as goroutines, e quem chama limita a espera.
+desfecho; `Close()` espera as goroutines, e quem chama limita a espera. Jobs do lote
+que nem começaram voltam na hora para `pending` (`Reschedule` com run_after agora), em vez de
+esperar 10 min pelo monitor de presas; em prod o `stop_grace_period` da API é 30 s (> SHUTDOWN_TIMEOUT).

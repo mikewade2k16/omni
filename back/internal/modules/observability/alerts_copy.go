@@ -199,6 +199,10 @@ func describeAlert(row alertRow) alertCopy {
 	case "job_backlog":
 		return alertCopy{"Tarefas em segundo plano estão atrasadas", "Envios, análises ou sincronizações estão saindo com atraso.", []string{openPanel}}
 	case "job_dead":
+		if strings.Contains(target, "customer_data_outbox") {
+			return alertCopy{"Contatos do WhatsApp não estão indo para a base de clientes",
+				"As mensagens chegam normalmente no inbox; só o cadastro do contato na base de clientes falhou.", []string{openPanel}}
+		}
 		if strings.Contains(target, "outbox") {
 			return alertCopy{"Algumas mensagens não foram enviadas", "Desistimos de enviar depois de várias tentativas.", []string{openPanel}}
 		}

@@ -50,6 +50,9 @@ services:
       context: ./back
       dockerfile: Dockerfile
     restart: unless-stopped
+    # Maior que SHUTDOWN_TIMEOUT (20s): o padrão do Docker (10s) matava a API no meio do
+    # desligamento e os jobs em voo ficavam 10 min presos (respostas da IA atrasadas no deploy).
+    stop_grace_period: 30s
     mem_limit: 512m
     mem_reservation: 128m
     cpus: 2.0
