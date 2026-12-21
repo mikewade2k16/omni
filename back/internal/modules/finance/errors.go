@@ -12,4 +12,8 @@ var (
 	ErrSheetClosed   = errors.New("finance: sheet closed")
 	ErrSheetConflict = errors.New("finance: sheet changed")
 	ErrInvalidStatus = errors.New("finance: invalid status")
+
+	ErrInvalidReminderEmail = errors.New("finance: invalid reminder email")
+	ErrFixedAccountNotFound = errors.New("finance: fixed account not found")
+	ErrInvalidPeriod        = errors.New("finance: invalid period")
 )

@@ -117,9 +117,11 @@ describe('settings utils', () => {
         allowCritical: true,
       },
       rules: {},
+      minSeverity: 'high',
+      recurring: { enabled: true, perDay: 3, perWeek: 5 },
     }
     expect(alertsGeneralSummary(alerts, 2)).toBe(
-      'padrão do ambiente (2); reaviso a cada 2 h; silêncio 22:00–07:00',
+      'padrão do ambiente (2); e-mail na hora: alto ou mais; reaviso a cada 2 h; se repete: 3 em 24 h ou 5 em 7 dias; silêncio 22:00–07:00',
     )
     expect(
       emailSummary({

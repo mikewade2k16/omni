@@ -17,10 +17,12 @@ var ErrAlertsNotConfigured = errors.New("alerts not configured")
 
 const emailNotConfigured = "email nao configurado"
 
-// Sender é o transporte de e-mail (implementado por platform/mailer).
+// Sender é o transporte de e-mail (implementado por platform/mailer). SendHTML manda
+// texto + HTML (multipart/alternative).
 type Sender interface {
 	Configured() bool
 	Send(ctx context.Context, to []string, subject, textBody string) error
+	SendHTML(ctx context.Context, to []string, subject, textBody, htmlBody string) error
 }
 
 type AlertConfig struct {
@@ -76,6 +78,11 @@ type Alerts struct {
 	// heldResolved: resoluções ocorridas no horário de silêncio, enviadas ao fim dele
 	// (só em memória: um reinício da API as perde).
 	heldResolved []notifyItem
+
+	bills FinanceBills // contas do Finance no resumo semanal (opcional)
+
+	// lastRecurringCheck limita a busca de problemas recorrentes a cada 5 min.
+	lastRecurringCheck time.Time
 
 	mu     sync.Mutex
 	cancel context.CancelFunc
@@ -251,14 +258,25 @@ func (a *Alerts) Tick(ctx context.Context, now time.Time) error {
 		return err
 	}
 	plan := planSync(conds, open)
-	items, err := a.applyPlan(ctx, plan, now, time.Duration(st.Alerts.RenotifyMinutes)*time.Minute)
+	policy := notifyPolicy{
+		Renotify:    time.Duration(st.Alerts.RenotifyMinutes) * time.Minute,
+		MinSeverity: st.Alerts.MinSeverity,
+		Chronic:     a.chronicSet(ctx, now),
+	}
+	items, err := a.applyPlan(ctx, plan, now, policy)
 	if err != nil {
 		return err
 	}
-	return a.dispatch(ctx, items, now, st)
+	dispatchErr := a.dispatch(ctx, items, now, st)
+	a.recurringTick(ctx, now, st, open)
+	return dispatchErr
 }
 
-func (a *Alerts) applyPlan(ctx context.Context, plan syncPlan, now time.Time, renotify time.Duration) ([]notifyItem, error) {
+// applyPlan grava a rodada e devolve só o que vira e-mail agora (notifyPolicy):
+// abaixo da severidade mínima e ocorrências não críticas de problema já avisado como
+// recorrente ficam para o painel e o resumo semanal.
+func (a *Alerts) applyPlan(ctx context.Context, plan syncPlan, now time.Time, policy notifyPolicy) ([]notifyItem, error) {
+	renotify := policy.Renotify
 	var items []notifyItem
 	for _, c := range plan.Insert {
 		c = withMeasured(c)
@@ -266,9 +284,11 @@ func (a *Alerts) applyPlan(ctx context.Context, plan syncPlan, now time.Time, re
 		if err != nil {
 			return nil, err
 		}
-		row := alertRow{ID: id, Rule: c.Rule, Severity: c.Severity, Area: c.Area, Title: c.Title,
+		row := alertRow{ID: id, Rule: c.Rule, Fingerprint: c.Fingerprint(), Severity: c.Severity, Area: c.Area, Title: c.Title,
 			Detail: c.Detail, Status: "open", FirstSeen: now, LastSeen: now}
-		items = append(items, notifyItem{Alert: row, Reason: reasonOpened})
+		if item := (notifyItem{Alert: row, Reason: reasonOpened}); policy.allows(item) {
+			items = append(items, item)
+		}
 	}
 	for _, update := range plan.Update {
 		c := withMeasured(update.Cond)
@@ -282,8 +302,8 @@ func (a *Alerts) applyPlan(ctx context.Context, plan syncPlan, now time.Time, re
 		if raw, ok := update.Row.Detail["_notify"]; ok {
 			row.Detail["_notify"] = raw
 		}
-		if reason != "" {
-			items = append(items, notifyItem{Alert: row, Reason: reason})
+		if item := (notifyItem{Alert: row, Reason: reason}); reason != "" && policy.allows(item) {
+			items = append(items, item)
 		}
 	}
 	for _, row := range plan.Resolve {
@@ -330,11 +350,12 @@ func (a *Alerts) dispatch(ctx context.Context, items []notifyItem, now time.Time
 	if len(send) == 0 {
 		return nil
 	}
-	emails := buildEmails(send, a.cfg.panelLink(), st.Email)
+	emails := buildEmails(send, emailOptions{Link: a.cfg.panelLink(), Layout: st.Email,
+		Renotify: time.Duration(st.Alerts.RenotifyMinutes) * time.Minute, Now: now})
 	var sendErr error
 	to := a.recipients(st)
 	for _, email := range emails {
-		if err := a.sender.Send(ctx, to, email.Subject, email.Body); err != nil {
+		if err := a.sender.SendHTML(ctx, to, email.Subject, email.Body, email.HTML); err != nil {
 			sendErr = err
 			break
 		}
@@ -398,6 +419,6 @@ func (a *Alerts) SendTest(ctx context.Context) error {
 	}
 	now := time.Now()
 	st := a.current(ctx, now)
-	subject, body := testDigest(a.cfg.panelLink(), now)
-	return a.sender.Send(ctx, a.recipients(st), subjectWithPrefix(st.Email.SubjectPrefix, strings.TrimPrefix(subject, defaultSubjectPrefix+" ")), body)
+	mail := testEmail(st.Email.SubjectPrefix, a.cfg.panelLink(), now)
+	return a.sender.SendHTML(ctx, a.recipients(st), mail.Subject, mail.Body, mail.HTML)
 }

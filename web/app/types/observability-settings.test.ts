@@ -24,6 +24,8 @@ describe('contrato das configurações de observabilidade', () => {
       renotifyMinutes: 60,
       quietHours: { enabled: true, start: '', end: '', timezone: '', allowCritical: true },
       rules: { contract_errors: { enabled: true, severity: 'auto', threshold: 2 } },
+      minSeverity: 'high',
+      recurring: { enabled: true, perDay: 3, perWeek: 5 },
     }
     const email: ObsEmailSettings = {
       subjectPrefix: '',
@@ -52,6 +54,7 @@ describe('contrato das configurações de observabilidade', () => {
     }
     expect(keys(alerts)).toEqual(keys(fixtures.alerts))
     expect(keys(alerts.quietHours)).toEqual(keys(fixtures.alerts.quietHours))
+    expect(keys(alerts.recurring)).toEqual(keys(fixtures.alerts.recurring))
     expect(keys(alerts.rules.contract_errors!)).toEqual(keys(fixtures.alerts.rules.contract_errors))
     expect(keys(email)).toEqual(keys(fixtures.email))
     expect(keys(weekly)).toEqual(keys(fixtures.weeklyReport))

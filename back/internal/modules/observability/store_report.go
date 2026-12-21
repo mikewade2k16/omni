@@ -71,6 +71,9 @@ type weeklyData struct {
 	FindingsOverdue int64
 	Deploys         deployWeek
 	Run             *runNotes
+
+	Groups []recurringGroup // aberturas da semana agrupadas por problema
+	Bills  []UpcomingBill   // contas do Finance que vencem nos próximos 7 dias
 }
 
 const (
@@ -100,6 +103,11 @@ func (s *Store) WeeklyReportData(ctx context.Context, to time.Time, today string
 	if err = s.alertsWeek(ctx, &data, from); err != nil {
 		return data, err
 	}
+	occurrences, err := s.Occurrences(ctx, from)
+	if err != nil {
+		return data, err
+	}
+	data.Groups = groupOccurrences(occurrences, to)
 	if err = s.findingsWeek(ctx, &data, today); err != nil {
 		return data, err
 	}

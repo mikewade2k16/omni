@@ -8,6 +8,7 @@ import {
   cloneJson,
   rulesPayload,
   rulesSummary,
+  MIN_SEVERITY_OPTIONS,
   RULE_SEVERITY_OPTIONS,
   sameJson,
   thresholdHint,
@@ -34,8 +35,14 @@ const rules = useBlockSaver()
 const generalDirty = computed(() => {
   const saved = props.settings.alerts
   return !sameJson(
-    [draft.value.recipients, draft.value.renotifyMinutes, draft.value.quietHours],
-    [saved.recipients, saved.renotifyMinutes, saved.quietHours],
+    [
+      draft.value.recipients,
+      draft.value.renotifyMinutes,
+      draft.value.quietHours,
+      draft.value.minSeverity,
+      draft.value.recurring,
+    ],
+    [saved.recipients, saved.renotifyMinutes, saved.quietHours, saved.minSeverity, saved.recurring],
   )
 })
 const rulesDirty = computed(() => !sameJson(draft.value.rules, props.settings.alerts.rules))
@@ -49,6 +56,12 @@ function saveGeneral() {
       recipients: draft.value.recipients,
       renotifyMinutes: Number(draft.value.renotifyMinutes),
       quietHours: draft.value.quietHours,
+      minSeverity: draft.value.minSeverity,
+      recurring: {
+        enabled: draft.value.recurring.enabled,
+        perDay: Number(draft.value.recurring.perDay),
+        perWeek: Number(draft.value.recurring.perWeek),
+      },
     }),
   )
 }
@@ -106,6 +119,62 @@ function restoreDefaults() {
           </p>
           <p v-else class="obs-hint">Entre 15 e 1440. Enquanto o alerta continua aberto.</p>
         </div>
+        <div class="obs-field">
+          <label class="obs-field__label" for="obs-min-severity">E-mail na hora a partir de</label>
+          <USelect
+            id="obs-min-severity"
+            v-model="draft.minSeverity"
+            :items="MIN_SEVERITY_OPTIONS"
+            size="sm"
+          />
+          <p v-if="general.fieldErrors.value.minSeverity" class="obs-hint obs-text--bad">
+            {{ general.fieldErrors.value.minSeverity }}
+          </p>
+          <p v-else class="obs-hint">
+            Abaixo disso o alerta fica só no painel e no resumo semanal.
+          </p>
+        </div>
+      </div>
+
+      <div class="obs-field">
+        <USwitch
+          v-model="draft.recurring.enabled"
+          label="Avisar quando um problema se repete (mesmo que se resolva sozinho)"
+        />
+        <div v-if="draft.recurring.enabled" class="obs-fields">
+          <div class="obs-field">
+            <label class="obs-field__label" for="obs-recurring-day">Vezes em 24 horas</label>
+            <UInput
+              id="obs-recurring-day"
+              v-model.number="draft.recurring.perDay"
+              type="number"
+              size="sm"
+              :min="2"
+              :max="50"
+            />
+            <p v-if="general.fieldErrors.value['recurring.perDay']" class="obs-hint obs-text--bad">
+              {{ general.fieldErrors.value['recurring.perDay'] }}
+            </p>
+          </div>
+          <div class="obs-field">
+            <label class="obs-field__label" for="obs-recurring-week">ou vezes em 7 dias</label>
+            <UInput
+              id="obs-recurring-week"
+              v-model.number="draft.recurring.perWeek"
+              type="number"
+              size="sm"
+              :min="2"
+              :max="200"
+            />
+            <p v-if="general.fieldErrors.value['recurring.perWeek']" class="obs-hint obs-text--bad">
+              {{ general.fieldErrors.value['recurring.perWeek'] }}
+            </p>
+          </div>
+        </div>
+        <p v-if="draft.recurring.enabled" class="obs-hint">
+          No máximo 1 aviso por semana para o mesmo problema. Depois dele, as ocorrências não
+          críticas desse problema não geram e-mail.
+        </p>
       </div>
 
       <div class="obs-field">

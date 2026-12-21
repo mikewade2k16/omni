@@ -355,18 +355,24 @@ O motor relê as configurações a cada rodada (cache de 60 s).
 { "subjectPrefix": "[Omni]", "group": true, "sections": ["summary","details","link"], "includeResolved": true, "footer": "" }
 ```
 `POST /v1/admin/observability/settings/email/preview` (corpo = valor proposto) →
-`{ "subject": "", "text": "" }` com alertas de exemplo. Texto simples (sem HTML).
+`{ "subject": "", "text": "", "html": "" }` com alertas de exemplo (HTML + texto alternativo).
 
 **2.3 Relatório semanal** — chave `weeklyReport`:
 ```jsonc
-{ "enabled": false, "weekday": 1, "hour": 8, "timezone": "America/Sao_Paulo", "recipients": [] }   // vazio = mesmos dos alertas
+{ "enabled": true, "weekday": 1, "hour": 8, "timezone": "America/Sao_Paulo", "recipients": [] }   // vazio = mesmos dos alertas
 ```
 O motor envia quando chega o dia/hora e ainda não enviou na semana (marca em
 `obs.settings` chave `weeklyReport.state` `{lastSentAt}`). Conteúdo: p95 e taxa de 5xx da
 semana × semana anterior, top 5 rotas que pioraram, alertas abertos/abertos na semana,
 achados abertos por severidade e vencidos, deploys (quantidade, mediana, falhas),
-notas do último run completo. Endpoints: `GET /reports/weekly/preview` → `{subject,text}`,
+notas do último run completo. Endpoints: `GET /reports/weekly/preview` → `{subject,text,html}`,
 `POST /reports/weekly/send` → 204 (envio imediato).
+
+**Política de aviso (2026-12-21)** — em `alerts`: `"minSeverity": "high"` (low|medium|high|critical;
+abaixo disso só no semanal) e `"recurring": {"enabled": true, "perDay": 3, "perWeek": 5}`
+(perDay 2..50, perWeek 2..200). "Voltou ao normal" só para alerta já avisado. Reincidência gera
+um e-mail "Se repete" por fingerprint a cada 7 dias (`obs.alert_recurrences`, migration 0351).
+O semanal passa a ser HTML com seções de atenção, urgentes, resolvidos sozinhos e contas do Finance.
 
 **Detalhes implementados (2.1 a 2.3)**
 - `GET /settings` devolve também `channel` (`smtpConfigured`, `envRecipientCount`,

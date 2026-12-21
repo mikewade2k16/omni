@@ -1,6 +1,13 @@
 package finance
 
-import "context"
+import (
+	"context"
+	"fmt"
+	"net/mail"
+	"strings"
+)
+
+const maxReminderEmails = 10
 
 // Regras de config (categorias/contas fixas/recorrencias) portadas de
 // financeMockStore.ts (saveConfig). Separado de service.go para respeitar o
@@ -18,6 +25,19 @@ func (s *Service) SaveConfig(ctx context.Context, accountID string, in ConfigInp
 		Categories:       normalizeCategories(in.Categories),
 		FixedAccounts:    normalizeFixedAccounts(in.FixedAccounts),
 		RecurringEntries: normalizeRecurring(in.RecurringEntries),
+	}
+	if in.ReminderEmails == nil {
+		current, err := s.config.GetConfig(ctx, accountID, d.CoreTenantID)
+		if err != nil {
+			return ConfigData{}, err
+		}
+		d.ReminderEmails = current.ReminderEmails
+	} else {
+		emails, err := normalizeReminderEmails(*in.ReminderEmails)
+		if err != nil {
+			return ConfigData{}, err
+		}
+		d.ReminderEmails = emails
 	}
 	return s.config.SaveConfig(ctx, accountID, d)
 }
@@ -69,9 +89,46 @@ func normalizeFixedAccounts(in []FixedAccount) []FixedAccount {
 			DefaultAmount: num(a.DefaultAmount, false),
 			Notes:         normText(a.Notes, 500),
 			Members:       members,
+			DueDay:        normalizeDueDay(a.DueDay),
+			Remind:        a.Remind && normalizeDueDay(a.DueDay) != nil,
+			Infra:         a.Infra,
 		})
 	}
 	return out
+}
+
+// normalizeDueDay: 1..31 ou nil (fora da faixa = sem vencimento).
+func normalizeDueDay(day *int) *int {
+	if day == nil || *day < 1 || *day > 31 {
+		return nil
+	}
+	value := *day
+	return &value
+}
+
+// normalizeReminderEmails valida, deduplica e limita os destinatarios dos lembretes.
+func normalizeReminderEmails(in []string) ([]string, error) {
+	out := make([]string, 0, len(in))
+	seen := map[string]bool{}
+	for _, raw := range in {
+		value := strings.TrimSpace(raw)
+		if value == "" {
+			continue
+		}
+		address, err := mail.ParseAddress(value)
+		if err != nil || address.Address != value {
+			return nil, fmt.Errorf("%w: %q", ErrInvalidReminderEmail, value)
+		}
+		key := strings.ToLower(value)
+		if !seen[key] {
+			seen[key] = true
+			out = append(out, value)
+		}
+	}
+	if len(out) > maxReminderEmails {
+		return nil, ErrInvalidReminderEmail
+	}
+	return out, nil
 }
 
 func normalizeRecurring(in []RecurringEntry) []RecurringEntry {

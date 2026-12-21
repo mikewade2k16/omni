@@ -16,11 +16,22 @@ export interface ObsQuietHours {
   allowCritical: boolean
 }
 
+// Problema que abre e fecha varias vezes vira o aviso "se repete" (perDay em 24 h ou
+// perWeek em 7 dias), no maximo 1 por semana.
+export interface ObsRecurringSettings {
+  enabled: boolean
+  perDay: number
+  perWeek: number
+}
+
 export interface ObsAlertSettings {
   recipients: string[]
   renotifyMinutes: number
   quietHours: ObsQuietHours
   rules: Record<string, ObsRuleSetting>
+  // A partir desta severidade o alerta vira e-mail na hora; abaixo, so painel e resumo.
+  minSeverity: string
+  recurring: ObsRecurringSettings
 }
 
 export interface ObsEmailSettings {
@@ -84,6 +95,8 @@ export interface ObsSettings {
 export interface ObsTextPreview {
   subject: string
   text: string
+  // HTML do e-mail (o que o cliente de e-mail mostra); vazio em versoes antigas da API.
+  html?: string
 }
 
 export type ObsFieldErrors = Record<string, string>

@@ -27,9 +27,9 @@ export const RULE_SEVERITY_OPTIONS = [
 ] as const
 
 export const EMAIL_SECTION_OPTIONS = [
-  { value: 'summary', label: 'Resumo (frase de abertura)' },
-  { value: 'details', label: 'Detalhes de cada alerta (onde, desde quando, medição)' },
-  { value: 'link', label: 'Link para o painel' },
+  { value: 'summary', label: 'Frase de abertura (desde quando e há quanto tempo)' },
+  { value: 'details', label: 'Dado técnico no rodapé (regra, alvo, medição)' },
+  { value: 'link', label: 'Botão para o painel' },
 ] as const
 
 const EMAIL_PATTERN = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/
@@ -127,6 +127,13 @@ export function minutesLabel(minutes: number): string {
   return `${minutes} min`
 }
 
+export const MIN_SEVERITY_OPTIONS = [
+  { label: 'Só crítico', value: 'critical' },
+  { label: 'Alto ou mais', value: 'high' },
+  { label: 'Médio ou mais', value: 'medium' },
+  { label: 'Todos', value: 'low' },
+]
+
 export function alertsGeneralSummary(
   settings: ObsAlertSettings,
   envRecipientCount: number,
@@ -137,7 +144,12 @@ export function alertsGeneralSummary(
   const quiet = settings.quietHours.enabled
     ? `silêncio ${settings.quietHours.start}–${settings.quietHours.end}`
     : 'sem horário de silêncio'
-  return `${to}; reaviso a cada ${minutesLabel(settings.renotifyMinutes)}; ${quiet}`
+  const minimum = MIN_SEVERITY_OPTIONS.find((item) => item.value === settings.minSeverity)
+  const urgent = `e-mail na hora: ${(minimum?.label || 'Alto ou mais').toLowerCase()}`
+  const recurring = settings.recurring?.enabled
+    ? `se repete: ${settings.recurring.perDay} em 24 h ou ${settings.recurring.perWeek} em 7 dias`
+    : 'sem aviso de repetição'
+  return `${to}; ${urgent}; reaviso a cada ${minutesLabel(settings.renotifyMinutes)}; ${recurring}; ${quiet}`
 }
 
 export function rulesSummary(

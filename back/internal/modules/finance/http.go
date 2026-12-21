@@ -26,6 +26,9 @@ func RegisterRoutes(mux *http.ServeMux, svc *Service, middleware *auth.Middlewar
 	mux.Handle("GET /v1/finance/config", wrap("finance.config.view", handleGetConfig(svc)))
 	mux.Handle("PUT /v1/finance/config", wrap("finance.config.manage", handleSaveConfig(svc)))
 	mux.Handle("GET /v1/finance/config/recurring-clients", wrap("finance.config.view", handleRecurringClients(svc)))
+	mux.Handle("GET /v1/finance/bills", wrap("finance.sheets.view", handleListBills(svc)))
+	mux.Handle("PUT /v1/finance/bills/{id}/paid", wrap("finance.sheets.manage", handleBillPaid(svc, true)))
+	mux.Handle("DELETE /v1/finance/bills/{id}/paid", wrap("finance.sheets.manage", handleBillPaid(svc, false)))
 }
 
 // accountIDFromContext resolve a account do request (X-Account-Id ou TenantID do JWT).
@@ -89,6 +92,12 @@ func writeFinanceError(w http.ResponseWriter, r *http.Request, err error) {
 		httpapi.WriteError(w, r, http.StatusNotFound, "sheet_not_found", "Planilha nao encontrada.")
 	case errors.Is(err, ErrLineNotFound):
 		httpapi.WriteError(w, r, http.StatusNotFound, "line_not_found", "Linha nao encontrada.")
+	case errors.Is(err, ErrInvalidReminderEmail):
+		httpapi.WriteError(w, r, http.StatusBadRequest, "invalid_reminder_email", "E-mail de lembrete invalido (maximo 10).")
+	case errors.Is(err, ErrFixedAccountNotFound):
+		httpapi.WriteError(w, r, http.StatusNotFound, "fixed_account_not_found", "Conta fixa nao encontrada.")
+	case errors.Is(err, ErrInvalidPeriod):
+		httpapi.WriteError(w, r, http.StatusBadRequest, "invalid_period", "Periodo invalido (use AAAA-MM).")
 	default:
 		httpapi.WriteError(w, r, http.StatusInternalServerError, "internal_error", "Erro interno.")
 	}

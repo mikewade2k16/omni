@@ -272,3 +272,9 @@ Estimativa entre colchetes: P = até 1 h, M = meio dia, G = 1 a 2 dias, GG = vá
 - [ ] **8.8 Bloqueio de login compartilhado e persistente.** Hoje fica em memória e
       zera quando a API reinicia.
 - [ ] **8.9 WhatsApp como segundo canal de alerta.**
+
+### 2026-12-21 — e-mails legíveis
+
+- [x] E-mails de alerta e semanal em HTML com linguagem simples; "voltou ao normal" só para
+      o que já foi avisado; `minSeverity` (alto); reincidência 3 em 24 h ou 5 em 7 dias
+      (migration 0351); semanal ligado por padrão; contas do Finance no semanal.

@@ -405,3 +405,16 @@ lançado como despesa); o servidor é a fonte do rascunho ativo. Ações novas d
 - Curadoria da base pública (platform_admin): `/manage/base-publica`
   (`app/components/admin/knowledge/*`), workspace `knowledge_admin` registrado nos mesmos
   pontos de `storage_admin` (workspaces, permissions, AGENCY_ONLY_PATHS, nav).
+
+## Contas a pagar — 2026-12-21
+
+- `FinanceBillsCard` (página `/finance`): contas fixas com vencimento do mês, navegação por mês,
+  marcar/desfazer paga (`PUT|DELETE /v1/finance/bills/{id}/paid`, só com `canManageSheets`).
+  O link do e-mail (`?conta=<id>&periodo=YYYY-MM`) abre a confirmação e limpa a query.
+- Configuração: `FinanceFixedAccountsConfig` (seção de contas fixas, separada do
+  `FinanceConfigPanel`), `FinanceFixedAccountDue` (dia do vencimento, lembrete e "infraestrutura",
+  que avisa também o admin) e `FinanceReminderEmailsConfig` (e-mails extras; os usuários com
+  `finance.sheets.manage` sempre recebem). `useFinancesConfigManager` precisa mapear `dueDay`,
+  `remind`, `infra` e `reminderEmails` no payload; sem isso o autosave (full-replace) os apaga.
+- Composable: `useFinanceBills` (+ teste; `billPeriodOf` para não colidir com o
+  `currentPeriod` auto-importado de `utils/finance-helpers`).

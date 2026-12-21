@@ -2,7 +2,6 @@ package observability
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 )
@@ -69,28 +68,6 @@ func TestPlanSync(t *testing.T) {
 	}
 }
 
-func TestBuildDigest(t *testing.T) {
-	resolvedAt := t0
-	items := []notifyItem{
-		{Alert: alertRow{Severity: sevMedium, Area: "api", Title: "Rota lenta: GET /x", FirstSeen: t0, Detail: map[string]any{"measured": "p95 3000 ms"}}, Reason: reasonOpened},
-		{Alert: alertRow{Severity: sevCritical, Area: "containers", Title: "Container fora do ar: web", FirstSeen: t0, Detail: map[string]any{}}, Reason: reasonEscalated},
-		{Alert: alertRow{Severity: sevHigh, Area: "database", Title: "Deadlock", FirstSeen: t0, ResolvedAt: &resolvedAt, Detail: map[string]any{}}, Reason: reasonResolved},
-	}
-	subject, body := buildDigest(items, "https://app.example/manage/observabilidade")
-	if !strings.Contains(subject, "2 alerta(s) ativo(s)") || !strings.Contains(subject, "CRITICO") {
-		t.Errorf("assunto: %q", subject)
-	}
-	for _, want := range []string{"NOVOS", "AGRAVADOS", "RESOLVIDOS", "p95 3000 ms", "Painel: https://app.example/manage/observabilidade", "Onde: containers"} {
-		if !strings.Contains(body, want) {
-			t.Errorf("corpo sem %q:\n%s", want, body)
-		}
-	}
-	subject, _ = buildDigest(items[2:], "")
-	if subject != "[Omni] 1 alerta(s) resolvido(s)" {
-		t.Errorf("assunto resolvido: %q", subject)
-	}
-}
-
 type fakeSender struct {
 	configured bool
 	sent       int
@@ -98,6 +75,11 @@ type fakeSender struct {
 
 func (f *fakeSender) Configured() bool { return f.configured }
 func (f *fakeSender) Send(_ context.Context, _ []string, _, _ string) error {
+	f.sent++
+	return nil
+}
+
+func (f *fakeSender) SendHTML(_ context.Context, _ []string, _, _, _ string) error {
 	f.sent++
 	return nil
 }

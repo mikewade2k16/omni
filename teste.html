@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jornada comercial da IA</title>
+<meta name="claude:search" content="Fluxograma comercial de atendimento por IA em modelo híbrido: um cérebro de regras decide e a IA só percebe, entende e escreve. Visão geral em raias (cliente, humanos, cérebro, IA, dados) e cada passo abre seu próprio fluxograma detalhado: qualificação, produto, objeção, desconto, fechamento, passagem ao vendedor e retorno. Inclui estados do lead, temperatura por pontuação, comportamentos da IA e glossário de vendas (SDR, MQL, SQL, BANT, CHAMP, SPIN, lead scoring).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1b1b1d;--ink:#ececec;--mut:#a7a7ab;--line:#4a4a50;--card:#242428;
+--canal:#c9c9cc;--cerebro:#a99cf2;--ia:#6aa8ef;--humano:#f08d5b;--decide:#4fc35f;--dark:#17171a}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:20px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.1;margin:0;font-weight:600;letter-spacing:-.01em}
+h1{font-size:clamp(32px,4.6vw,48px)}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:12px}
+h3{font-size:18px;margin:16px 0 6px}
+.band{padding-block:clamp(26px,4vw,52px);padding-inline:max(4vw,16px)}
+.wrap{max-width:1500px;margin:0 auto}
+.lead{font-size:17px;max-width:80ch;margin:14px 0 0;color:#d6d6d8}
+.lead b{color:var(--cerebro)}.lead i{font-style:normal;color:var(--ia);font-weight:600}.lead u{text-decoration:none;color:var(--humano);font-weight:600}.lead em{font-style:normal;color:var(--decide);font-weight:600}
+.note{color:var(--mut);font-size:14px;margin:8px 0 0}
+.nav{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:16px;font-size:15px}
+.nav a{color:var(--ink);text-underline-offset:4px;text-decoration-color:var(--cerebro)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:16px;font-size:14px}
+.legend span{display:inline-flex;gap:8px;align-items:center}
+.legend i{width:22px;height:14px;border-radius:4px;display:inline-block}
+.crumb{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:15px;margin:22px 0 6px;color:var(--mut)}
+.crumb a{color:var(--ink)}
+#vtitle{font-size:clamp(22px,2.6vw,30px);margin-top:4px}
+#vdesc{max-width:80ch;margin:8px 0 0;color:#d6d6d8}
+.chart{overflow-x:auto;margin-top:16px;border:1px solid var(--line);border-radius:14px;background:#1f1f22}
+svg.fl{display:block;width:100%;height:auto}
+svg .lane{fill:none;stroke:var(--line);stroke-width:1.2}
+svg .lanel{font:500 12px Inter,sans-serif;fill:var(--mut)}
+svg .edge{fill:none;stroke:#e6e6e6;stroke-width:1.5}
+svg .halo{fill:none;stroke:#1f1f22;stroke-width:6}
+svg .arr{fill:#e6e6e6}
+svg .elab{font:500 11.5px Inter,sans-serif;fill:#f2f2f2;paint-order:stroke;stroke:#1f1f22;stroke-width:5px;stroke-linejoin:round}
+svg .free{font:400 12px Inter,sans-serif;fill:var(--mut)}
+svg g.n .sh{stroke:none}
+svg g.n.canal .sh,svg g.n.dados .sh{fill:var(--canal)}svg g.n.cerebro .sh{fill:var(--cerebro)}svg g.n.ia .sh{fill:var(--ia)}svg g.n.humano .sh{fill:var(--humano)}svg g.n.decide .sh{fill:var(--decide)}
+svg g.n.dados .top{fill:#a9a9ad}
+svg g.n text{fill:var(--dark);text-anchor:middle}
+svg .tt{font:700 12.5px Inter,sans-serif}svg .ss{font:400 11.2px Inter,sans-serif}
+svg g.n.go,svg g.n.det{cursor:pointer}
+svg g.n.go:hover .sh,svg g.n.go:focus .sh,svg g.n.det:hover .sh,svg g.n.det:focus .sh{stroke:#fff;stroke-width:3}
+svg g.n:focus{outline:none}
+svg .bdg{fill:var(--dark)}svg g.n text.bdgt{fill:#fff;font:700 13px Inter,sans-serif}
+.below{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px 40px;margin-top:18px}
+.box{background:var(--card);border-radius:14px;padding:16px 20px}
+.box h3{margin-top:0}
+.box ul{margin:6px 0 0;padding-left:20px}.box li{margin:5px 0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chips button{background:transparent;border:1.5px solid var(--cerebro);color:var(--ink);border-radius:999px;padding:8px 14px;min-height:40px;font:500 14px Inter,sans-serif;cursor:pointer}
+.chips button:hover,.chips button:focus-visible{background:var(--cerebro);color:var(--dark)}
+button:focus-visible,a:focus-visible{outline:3px solid var(--cerebro);outline-offset:2px}
+aside{position:fixed;top:12px;right:12px;bottom:12px;width:min(390px,calc(100vw - 24px));background:#26262b;border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.5);padding:20px 22px;overflow-y:auto;transform:translateX(112%);transition:transform .2s ease;z-index:5}
+aside.open{transform:none}
+aside h3{font-size:22px;margin:2px 0 10px;padding-right:44px}
+aside ul{padding-left:20px}aside li{margin:5px 0}
+#close{position:absolute;top:12px;right:12px;width:44px;height:44px;border-radius:50%;border:0;background:#3a3a40;color:var(--ink);font-size:22px;cursor:pointer}
+@media(max-width:700px){aside{top:auto;left:8px;right:8px;width:auto;max-height:70vh;transform:translateY(112%)}aside.open{transform:none}}
+@media(prefers-reduced-motion:reduce){aside{transition:none}}
+.scale{display:flex;height:50px;border-radius:12px;overflow:hidden;margin:16px 0 6px;font-weight:700;font-size:15px;color:var(--dark)}
+.scale div{display:flex;align-items:center;justify-content:center;text-align:center;padding:0 6px}
+.ticks{display:flex;font-size:13px;color:var(--mut)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.pts{font-weight:700;white-space:nowrap;text-align:right}
+dl{margin:0}dt{font-weight:700;margin-top:10px;scroll-margin-top:20px}dd{margin:2px 0 0;color:#d6d6d8}
+dt.hit{color:var(--cerebro)}
+ol.q li{margin:7px 0}
+.src a{color:var(--mut)}
+.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:600}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<section class="band">
+<div class="wrap">
+<h1>Fluxo comercial da IA: do primeiro oi à venda</h1>
+<p class="lead">Modelo híbrido: um <b>cérebro de regras</b> conduz cada atendimento e decide a próxima ação. A <i>IA</i> só percebe a mídia, entende a mensagem e escreve a resposta, e sempre devolve ao cérebro. A IA faz o papel de SDR; <u>humanos</u> entram só como vendedores, quando a regra manda ou o cliente pede. O losango <em>6. Decide a próxima ação</em> é o livro de regras de venda.</p>
+<p class="note">Clique em qualquer passo com <b>+</b> para abrir o fluxograma detalhado dele. Rascunho para validar, em linguagem de negócio.</p>
+<div class="legend">
+<span><i style="background:var(--canal)"></i>Cliente e dados</span><span><i style="background:var(--cerebro)"></i>Cérebro (regras)</span><span><i style="background:var(--decide)"></i>Decisão do cérebro</span><span><i style="background:var(--ia)"></i>IA (percebe, entende, escreve)</span><span><i style="background:var(--humano)"></i>Vendedor</span>
+</div>
+<div class="nav"><a href="#estados-lead">Estados do lead</a><a href="#temperatura">Temperatura</a><a href="#comportamentos">Comportamentos da IA</a><a href="#glossario">Glossário</a><a href="#metricas">Métricas</a><a href="#decidir">A decidir</a></div>
+
+<div class="crumb" id="crumb"></div>
+<h2 id="vtitle"></h2>
+<p id="vdesc"></p>
+<div class="chart"><svg class="fl" id="main" role="img"></svg></div>
+<div class="below" id="vbelow"></div>
+</div>
+</section>
+
+<aside id="panel" aria-live="polite" aria-label="Detalhe"><button id="close" aria-label="Fechar">×</button><div id="pbody"></div></aside>
+
+<section class="band" id="estados-lead" style="background:#202024">
+<div class="wrap">
+<h2>Estados do lead: o que o cérebro guarda na ficha</h2>
+<p style="max-width:80ch;margin:0">O ciclo de cima roda a cada mensagem. No passo 5 o cérebro grava o estado; no passo 6 decide olhando para ele. O cliente pode pedir um vendedor em qualquer estado, e o cérebro atende na hora.</p>
+<div class="chart"><svg class="fl" id="states" role="img" aria-label="Máquina de estados do lead"></svg></div>
+<p class="note">Perdido e Em nutrição voltam a Em qualificação quando um retorno agendado recebe resposta. Não contatar vale de qualquer estado, para sempre.</p>
+</div>
+</section>
+
+<section class="band" id="temperatura">
+<div class="wrap">
+<h2>Temperatura: o código soma, a IA só aponta os sinais</h2>
+<p style="max-width:80ch;margin:0">No passo 4 a IA extrai os sinais (prazo, orçamento, se decide sozinho, se pediu preço). No passo 5 o cérebro aplica esta tabela e grava a temperatura. Perfil (fit) diz se a pessoa é quem compra; engajamento diz se quer comprar agora. Sem conversa, a pontuação cai (lead decay). Pontuação por aprendizado de máquina só quando houver histórico de vendas ganhas e perdidas.</p>
+<div class="scale"><div style="width:15%;background:#c9c9cc">Curioso</div><div style="width:25%;background:#6aa8ef">Frio</div><div style="width:30%;background:#a99cf2">Morno</div><div style="width:30%;background:#f08d5b">Quente</div></div>
+<div class="ticks"><span style="flex:0 0 15%">0</span><span style="flex:0 0 25%">15</span><span style="flex:0 0 30%">40</span><span>70 a 100</span></div>
+<div class="below">
+<div class="box"><h3>Perfil (fit)</h3><table><tbody>
+<tr><td>Sabe o produto ou o tipo que quer</td><td class="pts">+20</td></tr>
+<tr><td>Orçamento compatível</td><td class="pts">+20</td></tr>
+<tr><td>Decide sozinho, ou o decisor está na conversa</td><td class="pts">+10</td></tr>
+<tr><td>Já é cliente ou veio por indicação</td><td class="pts">+10</td></tr>
+<tr><td>Orçamento bem abaixo do mais barato que serve</td><td class="pts">−20</td></tr>
+</tbody></table></div>
+<div class="box"><h3>Engajamento</h3><table><tbody>
+<tr><td>Precisa em até 7 dias (até 30 dias: +10)</td><td class="pts">+25</td></tr>
+<tr><td>Pediu preço, frete, prazo ou pagamento</td><td class="pts">+15</td></tr>
+<tr><td>“Só olhando”, sem prazo</td><td class="pts">−15</td></tr>
+<tr><td>Sumiu mais de 2 dias no meio da conversa</td><td class="pts">−10</td></tr>
+<tr><td>Cada semana sem conversa (lead decay)</td><td class="pts">−5</td></tr>
+</tbody></table></div>
+<div class="box"><h3>Conduta por faixa</h3><ul>
+<li><b>Quente:</b> caminho curto até fechar ou ao vendedor.</li>
+<li><b>Morno:</b> apresentar, tratar objeções, agendar retorno se não fechar.</li>
+<li><b>Frio:</b> educar sem pressão, nutrição, retorno em meses.</li>
+<li><b>Curioso:</b> sem intenção de compra, qualquer que seja a soma. Responde bem, não vai ao vendedor.</li>
+</ul></div>
+</div>
+<p class="note">Pontos e faixas são proposta inicial para ajustar com os resultados.</p>
+</div>
+</section>
+
+<section class="band" id="comportamentos" style="background:#202024">
+<div class="wrap">
+<h2>Comportamentos da IA: o jeito de atender</h2>
+<div class="below">
+<div class="box"><h3>Tom</h3><ul><li>Mensagens curtas, uma pergunta por vez.</li><li>Fala como a marca, no tom do cliente.</li><li>Se apresenta como assistente virtual.</li><li>Usa o nome da pessoa, sem exagero.</li></ul></div>
+<div class="box"><h3>Verdade</h3><ul><li>Nunca inventa preço, estoque, prazo ou desconto.</li><li>Diz quando não sabe e oferece um vendedor.</li><li>Alternativa é apresentada como alternativa.</li><li>Não promete o que a regra não permite.</li></ul></div>
+<div class="box"><h3>Respeito</h3><ul><li>Não insiste depois de um não.</li><li>“Pare” vale para sempre.</li><li>Fora do horário, avisa quando vão responder.</li><li>Não pede documento, senha ou cartão.</li></ul></div>
+<div class="box"><h3>Condução</h3><ul><li>Responde primeiro, pergunta depois.</li><li>Entende áudio e foto sem pedir para escrever.</li><li>Confirma o pedido antes de fechar.</li><li>Resume a conversa antes de passar ao vendedor.</li></ul></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="glossario">
+<div class="wrap">
+<h2>Glossário: os termos da área</h2>
+<div class="below">
+<div><h3>Papéis</h3><dl>
+<dt id="t-sdr">SDR (pré-vendas)</dt><dd>Atende quem chegou, qualifica e entrega ao vendedor. Aqui é a IA: não há SDR humano.</dd>
+<dt id="t-bdr">BDR</dt><dd>Prospecção ativa: vai atrás de quem ainda não chegou. Fora do escopo agora.</dd>
+<dt id="t-closer">Closer</dt><dd>O vendedor que fecha a venda qualificada. É onde o humano entra.</dd>
+<dt id="t-cs">CS (pós-venda)</dt><dd>Cuida de quem comprou: entrega, troca, recompra, indicação.</dd>
+</dl></div>
+<div><h3>Estágios do lead</h3><dl>
+<dt id="t-lead">Lead</dt><dd>Qualquer contato com algum interesse.</dd>
+<dt id="t-mql">MQL</dt><dd>Tem perfil e interesse, ainda não está pronto para o vendedor. Aqui: Em qualificação.</dd>
+<dt id="t-sal">SAL</dt><dd>O vendedor aceitou receber o lead.</dd>
+<dt id="t-sql">SQL</dt><dd>Qualificado e pronto para a conversa de venda. Aqui: Qualificado.</dd>
+<dt id="t-nao">Desqualificado</dt><dd>Não é o público ou não é venda. Diferente de perdido.</dd>
+</dl></div>
+<div><h3>Temperatura e pontuação</h3><dl>
+<dt id="t-temp">Temperatura</dt><dd>Quente, morno, frio. Aqui há uma quarta faixa: curioso.</dd>
+<dt id="t-score">Lead scoring</dt><dd>Pontuação que define a temperatura. Aqui somada pelo código, com sinais extraídos pela IA.</dd>
+<dt id="t-fit">Fit e engajamento</dt><dd>Perfil da pessoa e interesse demonstrado: as duas metades da pontuação.</dd>
+<dt id="t-icp">ICP e persona</dt><dd>O cliente ideal e o retrato dele. Base dos pontos de perfil.</dd>
+<dt id="t-decay">Lead decay</dt><dd>A pontuação cai com o tempo sem conversa.</dd>
+</dl></div>
+<div><h3>Funil</h3><dl>
+<dt id="t-funil">Topo, meio e fundo (TOFU, MOFU, BOFU)</dt><dd>Descobrindo, comparando, decidindo.</dd>
+<dt id="t-consc">Níveis de consciência</dt><dd>Não sabe do problema; conhece o problema; conhece soluções; conhece o produto; pronto para comprar.</dd>
+<dt id="t-jornada">Jornada do comprador</dt><dd>O caminho do primeiro contato à compra e à recompra.</dd>
+</dl></div>
+<div><h3>Métodos de qualificação</h3><dl>
+<dt id="t-bant">BANT</dt><dd>Orçamento, autoridade, necessidade, prazo. Clássico, ciclos curtos.</dd>
+<dt id="t-champ">CHAMP</dt><dd>Começa pelo desafio do cliente, dinheiro depois. É a ordem que usamos.</dd>
+<dt id="t-anum">ANUM e FAINT</dt><dd>Variações do BANT: autoridade primeiro; ou para quem não tem orçamento definido.</dd>
+<dt id="t-gpct">GPCTBA/C&amp;I e MEDDIC</dt><dd>Venda consultiva e venda complexa entre empresas. Pesados para venda direta.</dd>
+<dt id="t-spin">SPIN</dt><dd>Técnica de perguntas: situação, problema, implicação, necessidade de solução.</dd>
+<dt id="t-slot">Slot filling</dt><dd>Preencher, na conversa, os campos que faltam na ficha.</dd>
+</dl></div>
+<div><h3>Condução</h3><dl>
+<dt id="t-speed">Speed to lead</dt><dd>Responder rápido o primeiro contato.</dd>
+<dt id="t-nba">Next best action</dt><dd>A melhor próxima ação para este lead agora. É o passo 6.</dd>
+<dt id="t-playbook">Playbook</dt><dd>O livro de regras de venda que o cérebro executa.</dd>
+<dt id="t-objecao">Objeção</dt><dd>O “mas” do cliente: preço, prazo, frete, confiança.</dd>
+<dt id="t-handoff">Handoff e SLA</dt><dd>A passagem ao vendedor, com contexto, e o prazo máximo para ele responder.</dd>
+<dt id="t-cross">Cross-sell e upsell</dt><dd>Produto complementar e versão superior.</dd>
+</dl></div>
+<div><h3>Depois da conversa</h3><dl>
+<dt id="t-follow">Follow-up e cadência</dt><dd>O contato de acompanhamento e a sequência planejada deles.</dd>
+<dt id="t-nutricao">Nutrição</dt><dd>Novidades e conteúdo para quem ainda não está pronto.</dd>
+<dt id="t-reeng">Reengajamento</dt><dd>Voltar a quem esfriou ou não comprou, com um motivo novo.</dd>
+<dt id="t-perda">Motivo de perda</dt><dd>Por que não comprou. Decide se e quando voltar.</dd>
+<dt id="t-optout">Opt-in e opt-out</dt><dd>Aceitou receber mensagens; pediu para parar (LGPD).</dd>
+<dt id="t-janela">Janela de 24h e template</dt><dd>Depois de 24h sem mensagem do cliente, o WhatsApp só permite modelo aprovado.</dd>
+</dl></div>
+<div><h3>IA com regras</h3><dl>
+<dt id="t-hibrido">Modelo híbrido</dt><dd>Regras decidem; a IA percebe, entende e escreve.</dd>
+<dt id="t-tool">Ferramenta do cérebro</dt><dd>Consulta direta a um sistema (catálogo, estoque, pedidos) que devolve o dado exato do momento.</dd>
+<dt id="t-rag">Base de conhecimento (RAG)</dt><dd>A IA consulta documentos da empresa (políticas, dúvidas frequentes) antes de responder. Preço e estoque não: vêm do catálogo.</dd>
+<dt id="t-cascata">Cascata de modelos</dt><dd>Resposta pronta, modelo leve ou modelo avançado, conforme a dificuldade (passo 7).</dd>
+<dt id="t-guard">Guardrail</dt><dd>Trava que impede a resposta de sair da regra (passo 8).</dd>
+<dt id="t-hitl">Humano no circuito</dt><dd>A resposta vira rascunho para o vendedor aprovar.</dd>
+<dt id="t-conf">Confiança</dt><dd>O quanto a leitura da IA é segura. Abaixo do mínimo, o cérebro pergunta ou chama o vendedor.</dd>
+</dl></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="metricas" style="background:#202024">
+<div class="wrap">
+<h2>Métricas para acompanhar em cada etapa</h2>
+<div class="below">
+<div class="box"><h3>Chegada</h3>Volume de leads, tempo da primeira resposta (speed to lead), origem.</div>
+<div class="box"><h3>Qualificação</h3>Conversão Novo → Em qualificação → Qualificado (MQL → SQL), abandono no meio da conversa.</div>
+<div class="box"><h3>Venda</h3>Conversão por etapa, ganho sobre total (win rate), ticket médio, motivo de perda.</div>
+<div class="box"><h3>IA e vendedores</h3>Quanto a IA resolve sozinha (containment), taxa de passagem ao vendedor, tempo de resposta do vendedor (SLA).</div>
+<div class="box"><h3>Retorno</h3>Respostas aos retornos agendados, vendas vindas de reengajamento, pedidos de parar.</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="decidir">
+<div class="wrap">
+<h2>O que falta decidir</h2>
+<ol class="q">
+<li>Quais produtos a IA pode vender sozinha, sem negociação? E até que valor de pedido (acima disso, vendedor)?</li>
+<li>A IA pode dar desconto ou condição? Qual a faixa por produto ou categoria?</li>
+<li>Quantas tentativas sem avanço antes de perguntar se quer um vendedor? Proposta: 3.</li>
+<li>Prazo do vendedor para responder (SLA) e o que fazer quando ele não responde.</li>
+<li>Fora do horário: a IA qualifica e o vendedor assume no dia seguinte?</li>
+<li>Quem recebe cada assunto que não é venda: troca, entrega, pagamento, vagas, fornecedores.</li>
+<li>Prazos de retorno por motivo e limite de mensagens ativas por mês.</li>
+<li>Pontos e faixas da temperatura.</li>
+<li>Quantas vendas ganhas e perdidas já existem registradas para calibrar a pontuação depois?</li>
+</ol>
+<h3 style="margin-top:28px">Fontes da pesquisa</h3>
+<ul class="src note">
+<li><a href="https://www.copper.com/blog/lead-qualification-frameworks">Copper: lead qualification frameworks</a></li>
+<li><a href="https://www.salesmate.io/blog/sales-qualification-framework/">Salesmate: sales qualification framework</a></li>
+<li><a href="https://resources.rework.com/libraries/lead-management/lead-qualification-frameworks">Rework: BANT e métodos modernos</a></li>
+<li><a href="https://highspot.com/blog/lead-qualification">Highspot: lead qualification process</a></li>
+<li><a href="https://www.zoho.com/crm/crm-express/nurturing-techniques-for-cold-warm-hot-leads.html">Zoho: leads frios, mornos e quentes</a></li>
+<li><a href="https://www.usergems.com/blog/re-engaging-lost-leads">UserGems: reengajar leads perdidos</a></li>
+</ul>
+</div>
+</section>
+
+<script>
+{
+const n=(id,c,r,k,role,t,s,x)=>Object.assign({id,c,r,k,role,t,s:s||''},x||{});
+const INFO={
+ficha:{t:'Ficha do cliente',l:['Quem é: nome, cidade, pessoa ou empresa, se já é cliente','De onde veio: canal, anúncio, quem indicou, data do primeiro contato','O que quer: produto, uso, para quem, preferências, faixa de preço, prazo','Qualificação: estado, temperatura, pontuação, quem decide','Conversa: produtos mostrados, o que agradou, objeções, tentativas','Resultado: ganho, perdido e motivo, próximo retorno e por quê','Permissões: aceitou novidades, pediu para parar'],p:'Vira a memória do cliente que a IA consulta antes de responder. O que o vendedor escreve à mão nunca é sobrescrito.'},
+produtos:{t:'Catálogo e base de conhecimento',l:['Catálogo (consulta direta, dado exato do momento): produtos, fotos, variações, preço, estoque, parecidos e complementares','Regras comerciais: o que a IA vende sozinha e até que valor, faixa de desconto por produto','Base de conhecimento (RAG): políticas de entrega, troca e pagamento, horário, dúvidas frequentes','Respostas prontas: saudação, endereço, formas de pagamento'],p:'Preço e estoque mudam o tempo todo: vêm sempre do catálogo, na hora. A base de conhecimento fica para políticas e dúvidas.'},
+msg:{t:'1. Mensagem chega',p:'Qualquer pessoa, conhecida ou não, pelo WhatsApp ou Instagram. Pode ser texto, áudio, foto, vídeo ou documento. Mensagens de grupo não são atendidas pela IA.'},
+recebe:{t:'9. Cliente recebe',p:'Texto ou áudio, no mesmo canal em que a pessoa falou. A próxima mensagem dela recomeça o ciclo no passo 1, já com a ficha atualizada.'},
+texto:{t:'Texto unificado',p:'Tudo vira texto para o passo 4: a mensagem, o que a mídia contém, a legenda e as últimas mensagens da conversa.'},
+curioso:{t:'Atender o curioso',p:'Responde bem às dúvidas, mostra novidades se fizer sentido, não pergunta orçamento nem passa ao vendedor. Se surgir interesse de compra (perguntar preço, tamanho, prazo), volta a ser qualificado.'},
+setor:{t:'Encaminhar ao setor certo',p:'Troca, entrega, pagamento, vaga de emprego, fornecedor. Explica o que vai acontecer e entrega ao setor responsável. Estado: Não comercial.'},
+esclarecer:{t:'Perguntar para esclarecer',p:'Uma pergunta curta para confirmar o que a pessoa quis dizer, em vez de decidir em cima de um palpite.'},
+vendedor3:{t:'Perguntar se quer um vendedor',p:'Depois de 3 tentativas sem avanço (ofertas recusadas, objeções sem solução). Se aceitar, passa ao vendedor com resumo; se não, agenda retorno ou encerra.'}
+};
+const FL={
+geral:{t:'Visão geral: o ciclo de cada mensagem',d:'Cinco raias mostram quem faz o quê. Cada mensagem percorre os passos de 1 a 9; o passo 10 registra para aprender.',dir:'right',lanes:['Cliente: onde a pessoa fala','Vendedor: só entra quando o cérebro decide ou o cliente pede','Cérebro (regras): decide e confere. Nenhum modelo decide sozinho','IA (modelos): só percebe, entende e escreve, e sempre devolve ao cérebro','Dados: a memória do cérebro'],
+N:[n('g1',0,0,'box','canal','1. Mensagem chega','texto, áudio, foto, vídeo ou arquivo',{info:'msg'}),
+n('g2',0,2,'box','cerebro','2. Recebe e identifica','junta mensagens · acha ou cria a ficha',{go:'passo-2'}),
+n('g3',1,2,'dia','cerebro','3. Tem mídia?','',{go:'passo-3'}),
+n('g3a',1,3,'box','ia','3a. Percepção','áudio → texto · foto → produto · vídeo · PDF',{go:'passo-3'}),
+n('g3b',2,2,'box','cerebro','Texto unificado','mensagem + mídia + histórico recente',{info:'texto'}),
+n('g4',3,3,'box','ia','4. Entendimento','intenção · sinais · sentimento · confiança',{go:'passo-4'}),
+n('g5',4,2,'box','cerebro','5. Atualiza a ficha','grava dados · soma pontos · muda o estado',{go:'passo-5'}),
+n('g6',5,2,'dia','decide','6. Decide a próxima ação','estado + temperatura + intenção + regras',{go:'passo-6'}),
+n('g6a',6,1,'box','humano','6a. Vendedor assume','recebe resumo, temperatura e objeções',{go:'passo-6a'}),
+n('g7',6,3,'box','ia','7. Escreve a resposta','nível 0 pronta · 1 leve · 2 avançado',{go:'passo-7'}),
+n('g8',7,2,'box','cerebro','8. Confere antes de enviar','preço, estoque e desconto batem? tom ok?',{go:'passo-8'}),
+n('g9',8,0,'box','canal','9. Cliente recebe','texto ou áudio, no mesmo canal',{info:'recebe'}),
+n('gF',4,4,'db','dados','Ficha do cliente','quem é · origem · interesse · estado',{info:'ficha'}),
+n('g6b',5,4,'box','cerebro','6b. Retorno ou encerra','follow-up agendado, sem IA',{go:'passo-6b'}),
+n('gP',6,4,'db','dados','Catálogo e base','preço e estoque exatos · políticas',{info:'produtos'}),
+n('g10',8,4,'box','dados','10. Registra e aprende','regra que disparou · métricas',{go:'passo-10'})],
+E:[['g1','g2'],['g2','g3'],['g3','g3b','não'],['g3','g3a','sim'],['g3a','g3b','volta ao cérebro'],['g3b','g4'],['g4','g5','','hv'],
+['g5','gF','lê e grava','v',{both:1}],['g5','g6'],['g6','g7','responder'],['g6','g6a','passar ao vendedor','vh'],['g6','g6b','aguardar ou encerrar'],
+['gP','g7','consulta'],['g7','g8'],['g8','g9','aprovado','vh'],['g6a','g9','vendedor responde','vh'],['g8','g10','registra']],
+free:[[8,0.62,'a próxima mensagem recomeça no 1']]},
+
+'passo-2':{p:'geral',t:'2. Recebe e identifica',d:'Antes de qualquer resposta, o cérebro junta as mensagens, vê se um vendedor já atende, respeita o pedido de parar e acha ou cria a ficha.',
+N:[n('a1',1,0,'pill','canal','Mensagem do cliente'),n('a2',1,1,'box','cerebro','Espera o cliente terminar','junta mensagens seguidas em uma só'),
+n('a3',1,2,'dia','decide','Conversa com um vendedor?'),n('a3s',0,2,'pill','humano','IA em silêncio','só anota na ficha'),
+n('a4',1,3,'dia','decide','Pediu para parar de receber?'),n('a4s',0,3,'box','cerebro','Confirma e marca Não contatar','nenhum retorno ativo, nunca mais'),
+n('a5',1,4,'dia','decide','Já temos a ficha?'),n('a6',2,4,'box','dados','Cria a ficha','estado Novo · origem · data do 1º contato'),
+n('a7',1,5,'box','dados','Carrega a ficha','estado, temperatura, interesse, histórico'),n('a8',1,6,'pill','cerebro','Segue para o passo 3')],
+E:[['a1','a2'],['a2','a3'],['a3','a3s','sim'],['a3','a4','não'],['a4','a4s','sim'],['a4','a5','não'],['a5','a6','não'],['a5','a7','sim'],['a7','a8'],['a6','a8']],
+rules:['Primeira resposta em menos de 1 minuto (speed to lead).','Mensagem de grupo não passa daqui.','Quem pediu para parar e volta a chamar é atendido normalmente; o pedido vale para retornos ativos.'],terms:['t-speed','t-lead','t-optout']},
+
+'passo-3':{p:'geral',t:'3. Percepção da mídia',d:'A IA só descreve o que a mídia contém. Quem decide o que fazer com isso é o cérebro.',
+N:[n('b1',1,0,'dia','cerebro','Tem mídia?'),n('b2',1,1,'dia','cerebro','Que tipo?'),
+n('b3',0,2,'box','ia','Áudio','vira texto (transcrição)'),n('b4',1,2,'box','ia','Foto','descreve e procura o produto parecido'),
+n('b5',2,2,'box','ia','Vídeo','áudio + quadros principais'),n('b6',3,2,'box','ia','Documento','extrai o texto: comprovante, lista'),
+n('b7',1,3,'box','cerebro','Texto unificado','mídia + legenda + histórico recente'),n('b8',1,4,'pill','cerebro','Segue para o passo 4')],
+E:[['b1','b2','sim'],['b1','b7','não: só texto','R',{k:0}],['b2','b3','áudio'],['b2','b4','foto'],['b2','b5','vídeo'],['b2','b6','documento'],['b3','b7'],['b4','b7'],['b5','b7'],['b6','b7'],['b7','b8']],
+rules:['A resposta espera a mídia ser entendida.','Foto de produto (“tem esse?”) já sai com o produto mais parecido do catálogo.','Se a análise falhar, a IA responde pela legenda e pede para a pessoa descrever.','Figurinha e emoji não precisam de análise.'],terms:['t-hibrido']},
+
+'passo-4':{p:'geral',t:'4. Entendimento',d:'Um modelo leve lê a mensagem e devolve uma leitura estruturada. Ele não responde ao cliente, não dá nota e não decide.',
+N:[n('c1',1,0,'pill','cerebro','Texto unificado + ficha'),n('c2',1,1,'box','ia','Modelo leve lê a mensagem','devolve uma leitura, não uma resposta'),
+n('c3',0,2,'box','ia','Intenção','comprar, preço, dúvida, objeção, desconto, reclamação, vendedor, parar'),
+n('c4',1,2,'box','ia','Sinais e dados','nome, origem, produto, prazo, orçamento, quem decide'),
+n('c5',2,2,'box','ia','Sentimento e urgência','calmo, irritado · hoje, esta semana, sem pressa'),
+n('c6',3,2,'box','ia','Confiança','o quanto a leitura é segura'),
+n('c7',1,3,'dia','decide','Leitura segura?'),n('c8',2,3,'box','cerebro','Pede esclarecimento','uma pergunta curta para confirmar'),n('c9',1,4,'pill','cerebro','Segue para o passo 5')],
+E:[['c1','c2'],['c2','c3'],['c2','c4'],['c2','c5'],['c2','c6'],['c3','c7'],['c4','c7'],['c5','c7'],['c6','c7'],['c7','c8','não'],['c7','c9','sim']],
+rules:['A IA não soma pontos nem dá temperatura: só aponta os sinais. Quem pontua é o cérebro, no passo 5.','A intenção é sempre uma da lista; o cérebro não aceita intenção inventada.','Dado dito pelo cliente entra como informado; o que o vendedor editou não é sobrescrito.'],terms:['t-slot','t-conf']},
+
+'passo-5':{p:'geral',t:'5. Atualiza a ficha',d:'O cérebro grava o que aprendeu, aplica a tabela de pontos e move o lead de estado. Tudo em código.',
+N:[n('e1',1,0,'pill','cerebro','Leitura do passo 4'),n('e2',1,1,'box','dados','Grava os dados novos','sem apagar o que o vendedor escreveu'),
+n('e3',1,2,'box','cerebro','Soma os pontos','o código aplica a tabela aos sinais'),n('e4',1,3,'box','cerebro','Aplica o esfriamento','perde pontos sem conversa (lead decay)'),
+n('e5',1,4,'dia','decide','Mudou de estado?'),n('e6',2,4,'box','dados','Grava o novo estado','ver Estados do lead'),n('e7',1,5,'pill','cerebro','Segue para o passo 6')],
+E:[['e1','e2'],['e2','e3'],['e3','e4'],['e4','e5'],['e5','e6','sim'],['e5','e7','não'],['e6','e7']],
+rules:['Qualificado (SQL) quando se sabe necessidade, prazo e faixa de preço.','Curioso: sem intenção de compra, qualquer que seja a pontuação.','Pontuação por aprendizado de máquina só quando houver histórico de vendas.'],terms:['t-score','t-fit','t-decay','t-mql','t-sql']},
+
+'passo-6':{p:'geral',t:'6. Decide a próxima ação',d:'O livro de regras (playbook). As perguntas são feitas em ordem de prioridade: a primeira que der “sim” define a ação. Cada ação vira uma instrução para o passo 7 escrever.',
+N:[n('p0',1,0,'pill','cerebro','Leitura (4) + ficha (5)'),
+n('p1',1,1,'dia','decide','Pediu vendedor, reclamou ou está irritado?'),n('p1a',2,1,'box','humano','Passar ao vendedor','com resumo e prazo',{go:'passo-6a'}),
+n('p2',1,2,'dia','decide','É outro assunto?'),n('p2a',2,2,'box','cerebro','Encaminhar ao setor certo','troca, entrega, vaga, fornecedor',{info:'setor'}),
+n('p3',1,3,'dia','decide','Leitura segura?'),n('p3a',2,3,'box','cerebro','Perguntar para esclarecer','',{info:'esclarecer'}),
+n('p4',1,4,'dia','decide','Pediu desconto ou condição?'),n('p4a',2,4,'box','cerebro','Regra de desconto','faixa permitida por produto',{go:'desconto'}),
+n('p5',1,5,'dia','decide','Tem objeção?'),n('p5a',2,5,'box','cerebro','Tratar a objeção','preço, frete, confiança, vou pensar',{go:'objecao'}),
+n('p6',1,6,'dia','decide','Falta qualificar?'),n('p6a',2,6,'box','cerebro','Fazer a próxima pergunta','uma por vez, na ordem CHAMP',{go:'qualificar'}),
+n('p7',1,7,'dia','decide','Já tentou 3 vezes sem avançar?'),n('p7a',2,7,'box','cerebro','Perguntar se quer um vendedor','',{info:'vendedor3'}),
+n('p8',1,8,'dia','decide','Em que ponto a pessoa está?'),
+n('p9',0,9,'box','cerebro','Fechar a venda','confirma, envia pagamento',{go:'fechar'}),n('p10',1,9,'box','cerebro','Apresentar o produto','catálogo, parecido, aviso',{go:'produto'}),
+n('p11',2,9,'box','cerebro','Descobrir e sugerir','perguntas + até 3 opções',{go:'produto'}),n('p12',3,9,'box','cerebro','Atender o curioso','sem pressão, sem vendedor',{info:'curioso'})],
+E:[['p0','p1'],['p1','p1a','sim'],['p1','p2','não'],['p2','p2a','sim'],['p2','p3','não'],['p3','p3a','não'],['p3','p4','sim'],['p4','p4a','sim'],['p4','p5','não'],
+['p5','p5a','sim'],['p5','p6','não'],['p6','p6a','sim'],['p6','p7','não'],['p7','p7a','sim'],['p7','p8','não'],
+['p8','p9','pronta para comprar'],['p8','p10','quer um produto'],['p8','p11','não sabe o que quer'],['p8','p12','só curiosidade']],
+rules:['Se o cliente perguntou algo, a resposta vem primeiro e a pergunta de qualificação depois, na mesma mensagem.','Reclamação e irritação passam na frente de qualquer venda.','Nada sai sem passar pelo passo 8.'],terms:['t-nba','t-playbook','t-handoff','t-sql','t-sdr']},
+
+'passo-6a':{p:'geral',t:'6a. Passar ao vendedor (handoff)',d:'A IA é o SDR; o humano entra só como vendedor. Ele recebe o lead com contexto, e o cliente sabe quem vai atender e quando.',
+N:[n('h1',1,0,'pill','cerebro','Decisão de passar'),n('h2',1,1,'box','cerebro','Escolhe o vendedor','assunto, produto, carteira ou rodízio'),
+n('h3',1,2,'box','cerebro','Monta o resumo','quem é, o que quer, temperatura, objeções, ofertas'),
+n('h4',1,3,'dia','decide','Está no horário?'),n('h4n',2,3,'box','ia','Avisa quando vão responder','e segue tirando dúvidas simples'),
+n('h5',1,4,'box','ia','Avisa o cliente','quem vai atender e em quanto tempo'),
+n('h6',1,5,'dia','decide','Vendedor respondeu no prazo?'),n('h6n',2,5,'box','cerebro','Chama outro vendedor','e avisa o cliente da demora'),
+n('h7',1,6,'pill','humano','Vendedor conduz','a IA só anota na ficha')],
+E:[['h1','h2'],['h2','h3'],['h3','h4'],['h4','h5','sim'],['h4','h4n','não'],['h4n','h6','no início do expediente'],['h5','h6'],['h6','h7','sim'],['h6','h6n','não']],
+rules:['Prazo do vendedor (SLA): a definir, por exemplo 10 minutos no horário.','O resumo vai junto; o cliente nunca repete o que já disse.','Ao terminar, o resultado do vendedor volta para a ficha.'],terms:['t-handoff','t-closer','t-sdr']},
+
+'passo-6b':{p:'geral',t:'6b. Retorno ou encerra',d:'Retorno agendado em código, sem IA decidindo. O motivo da perda define se e quando voltar.',
+N:[n('r0',1,0,'pill','cerebro','Conversa parou ou terminou'),n('r1',1,1,'box','dados','Registra o resultado','ganho, perdido e motivo, desqualificado, adiado'),
+n('r2',1,2,'dia','decide','Pediu para não receber?'),n('r2a',2,2,'pill','canal','Não contatar','nunca mais'),
+n('r3',1,3,'dia','decide','Vale voltar a falar?'),n('r3a',2,3,'pill','canal','Fica guardado'),
+n('r4',1,4,'box','cerebro','Marca a data pelo motivo','ver tabela abaixo'),n('r5',1,5,'box','cerebro','No dia, relê a ficha','o que procurou, por que não comprou'),
+n('r6',1,6,'dia','decide','Ainda faz sentido e o canal permite?'),n('r6a',2,6,'box','cerebro','Remarca ou encerra'),
+n('r7',1,7,'box','ia','Mensagem personalizada','cita o que a pessoa procurou'),n('r8',1,8,'pill','canal','Se responder, volta ao passo 1')],
+E:[['r0','r1'],['r1','r2'],['r2','r2a','sim'],['r2','r3','não'],['r3','r3a','não'],['r3','r4','sim'],['r4','r5'],['r5','r6'],['r6','r6a','não'],['r6a','r4','','R',{k:0}],['r6','r7','sim'],['r7','r8']],
+table:[['Produto em falta','Quando chegar','“O tênis que você procurou chegou no 37.”'],['“Vou pensar”','2 a 3 dias','Retoma a dúvida que ficou.'],['Achou caro','Promoção ou condição nova, ou 30 dias','Condição nova ou opção mais em conta.'],['Parou de responder','1 lembrete no dia seguinte; depois 30 dias','Curta, sem cobrança.'],['Comprou em outro lugar','60 a 90 dias','Produto complementar.'],['Frio, sem prazo','3 a 6 meses','Novidade ligada ao interesse.'],['Curioso','Só novidades, se aceitou','Lançamentos, nunca cobrança.']],
+rules:['Só pelos números liberados para envio ativo, com limite de mensagens por mês e em horário comercial.','Depois de 24h sem mensagem do cliente, só com modelo aprovado (template).'],terms:['t-follow','t-nutricao','t-reeng','t-perda','t-optout','t-janela']},
+
+'passo-7':{p:'geral',t:'7. Escreve a resposta',d:'A IA só escreve a ação que o cérebro escolheu, com o modelo mais barato que dá conta (cascata de modelos).',
+N:[n('w0',1,0,'pill','cerebro','Ação escolhida no passo 6'),n('w1',1,1,'dia','decide','Resposta pronta serve?'),n('w1a',2,1,'box','dados','Nível 0: resposta pronta','saudação, horário, endereço, pagamento'),
+n('w2',1,2,'dia','decide','É simples?'),n('w2a',2,2,'box','ia','Nível 1: modelo leve','dúvida de produto, pergunta de qualificação'),
+n('w3',1,3,'box','ia','Nível 2: modelo avançado','negociação, objeção difícil, alto valor'),n('w4',1,4,'pill','cerebro','Segue para o passo 8')],
+E:[['w0','w1'],['w1','w1a','sim'],['w1','w2','não'],['w2','w2a','sim'],['w2','w3','não'],['w3','w4'],['w2a','w4'],['w1a','w4','','R',{k:0}]],
+rules:['Segue os comportamentos da IA (seção abaixo).','Preço e estoque vêm do catálogo; políticas, da base de conhecimento. Nunca inventa.'],terms:['t-cascata','t-tool','t-rag']},
+
+'passo-8':{p:'geral',t:'8. Confere antes de enviar',d:'A trava final: nada chega ao cliente fora das regras.',
+N:[n('v0',1,0,'pill','ia','Resposta escrita'),n('v1',1,1,'dia','decide','Preço, estoque e desconto batem com o catálogo?'),n('v1a',2,1,'box','cerebro','Reescreve com os dados certos'),
+n('v2',1,2,'dia','decide','Promete algo fora da regra?'),n('v2a',2,2,'box','cerebro','Tira a promessa e reescreve'),
+n('v3',1,3,'dia','decide','Tom e tamanho ok?'),n('v3a',2,3,'box','cerebro','Ajusta o texto','curta, uma pergunta, sem pressão'),
+n('v4',1,4,'dia','decide','Confiança suficiente?'),n('v4a',2,4,'box','humano','Rascunho para o vendedor','ele aprova ou edita'),
+n('v5',1,5,'pill','canal','Envia ao cliente (passo 9)')],
+E:[['v0','v1'],['v1','v1a','não'],['v1','v2','sim'],['v2','v2a','sim'],['v2','v3','não'],['v3','v3a','não'],['v3','v4','sim'],['v4','v4a','não'],['v4','v5','sim']],
+rules:['Uma reescrita só; se falhar de novo, vira rascunho para o vendedor.'],terms:['t-guard','t-hitl','t-conf']},
+
+'passo-10':{p:'geral',t:'10. Registra e aprende',d:'Cada decisão fica registrada para medir e ajustar as regras.',
+N:[n('l0',1,0,'pill','cerebro','Mensagem enviada ou conversa encerrada'),n('l1',1,1,'box','dados','Grava a regra que disparou','e a ação, a temperatura, o estado'),
+n('l2',1,2,'box','dados','Atualiza as métricas','ver Métricas'),n('l3',1,3,'box','humano','Revisão semanal','amostra de conversas ganhas e perdidas'),
+n('l4',1,4,'box','cerebro','Ajusta regras e pontos','e as respostas prontas')],
+E:[['l0','l1'],['l1','l2'],['l2','l3'],['l3','l4']],rules:['Mudança de regra entra como nova versão, com a anterior guardada.','O histórico de ganhos e perdas é o que permite, depois, calibrar a pontuação com aprendizado de máquina.'],terms:['t-playbook','t-score']},
+
+desconto:{p:'passo-6',t:'Regra de desconto',d:'Desconto é decisão do cérebro, dentro da faixa de cada produto. A IA nunca oferece sem o cliente pedir, a não ser em campanha.',
+N:[n('d0',1,0,'pill','cerebro','Cliente pediu desconto ou condição'),n('d1',1,1,'dia','decide','O produto aceita desconto?'),n('d1a',2,1,'box','ia','Explica com gentileza','e mostra opção mais em conta'),
+n('d2',1,2,'dia','decide','Pedido dentro da faixa da IA?'),n('d2a',2,2,'box','humano','Passa ao vendedor','negociação fora da faixa',{go:'passo-6a'}),
+n('d3',1,3,'box','cerebro','Oferece a condição permitida','a menor que resolve, nunca a máxima de cara'),
+n('d4',1,4,'dia','decide','Aceitou?'),n('d4a',2,4,'box','cerebro','Segue para fechar','',{go:'fechar'}),n('d5',1,5,'box','cerebro','Conta uma tentativa','e volta à conversa')],
+E:[['d0','d1'],['d1','d1a','não'],['d1','d2','sim'],['d2','d2a','não'],['d2','d3','sim'],['d3','d4'],['d4','d4a','sim'],['d4','d5','não']],
+rules:['Faixa por produto ou categoria: a definir.'],terms:['t-objecao','t-closer']},
+
+objecao:{p:'passo-6',t:'Tratar a objeção',d:'Primeiro entender o motivo real, depois responder com fato, nunca com pressão.',
+N:[n('o0',1,0,'pill','cerebro','Cliente levantou uma objeção'),n('o1',1,1,'box','ia','Entende o motivo real','“o que pesou mais?”'),n('o2',1,2,'dia','decide','Qual objeção?'),
+n('o3',0,3,'box','cerebro','Preço','valor, parcelamento ou opção mais em conta'),n('o4',1,3,'box','cerebro','Frete ou prazo','opções reais de entrega'),
+n('o5',2,3,'box','cerebro','Confiança','avaliações, garantia, troca'),n('o6',3,3,'box','cerebro','“Vou pensar”','pergunta o que falta; senão, retorno em 2 a 3 dias'),
+n('o7',1,4,'dia','decide','Resolveu?'),n('o7a',2,4,'pill','cerebro','Volta a apresentar ou fechar'),n('o8',1,5,'box','cerebro','Conta uma tentativa','na 3ª, pergunta se quer vendedor')],
+E:[['o0','o1'],['o1','o2'],['o2','o3','preço'],['o2','o4','frete'],['o2','o5','confiança'],['o2','o6','vou pensar'],['o3','o7'],['o4','o7'],['o5','o7'],['o6','o7'],['o7','o7a','sim'],['o7','o8','não']],
+rules:['Objeção de preço não vira desconto automático: desconto só se o cliente pedir (Regra de desconto).'],terms:['t-objecao','t-spin']},
+
+qualificar:{p:'passo-6',t:'Fazer a próxima pergunta (qualificação)',d:'O cérebro vê o primeiro campo vazio da ficha e pede uma pergunta só. Ordem CHAMP (necessidade primeiro), cobrindo os pontos do BANT.',
+N:[n('q0',1,0,'pill','cerebro','Falta informação'),
+n('q1',1,1,'dia','decide','Sabe o que procura?'),n('q1a',2,1,'box','ia','Pergunta a necessidade','o que, para quê, para quem'),
+n('q2',1,2,'dia','decide','Sabe o nome?'),n('q2a',2,2,'box','ia','Pergunta o nome','de forma natural'),
+n('q3',1,3,'dia','decide','Sabe de onde veio?'),n('q3a',2,3,'box','ia','Pergunta como nos conheceu'),
+n('q4',1,4,'dia','decide','Sabe o prazo?'),n('q4a',2,4,'box','ia','Pergunta quando precisa'),
+n('q5',1,5,'dia','decide','Sabe a faixa de preço?'),n('q5a',2,5,'box','ia','Oferece faixas para escolher'),
+n('q6',1,6,'dia','decide','Sabe quem decide?'),n('q6a',2,6,'box','ia','Pergunta se decide sozinho','só em compra de valor alto'),
+n('q7',1,7,'pill','dados','Qualificado (SQL)','segue para apresentar ou fechar')],
+E:[['q0','q1'],['q1','q1a','não'],['q1','q2','sim'],['q2','q2a','não'],['q2','q3','sim'],['q3','q3a','não'],['q3','q4','sim'],['q4','q4a','não'],['q4','q5','sim'],['q5','q5a','não'],['q5','q6','sim'],['q6','q6a','não'],['q6','q7','sim']],
+rules:['Uma pergunta por mensagem.','Nunca pergunta o que já está na ficha.','Se a pessoa não quiser responder, pula e segue.','Perguntas no estilo SPIN: situação e problema antes de preço.'],terms:['t-champ','t-bant','t-spin','t-slot','t-sql']},
+
+produto:{p:'passo-6',t:'Apresentar o produto',d:'O cérebro consulta o catálogo direto (ferramenta), com preço e estoque exatos do momento. Se não tem, oferece o mais parecido; se nem isso, guarda o interesse para avisar.',
+N:[n('m0',1,0,'pill','cerebro','Pessoa quer ver produtos'),n('m1',1,1,'dia','decide','Pediu um produto específico?'),
+n('m2',2,1,'box','ia','Perguntas de descoberta','uso, gosto, ocasião, preço'),n('m3',2,2,'box','cerebro','Consulta o catálogo','pelo que a pessoa contou'),n('m4',2,3,'box','ia','Apresenta até 3 opções','da mais indicada para a menos'),
+n('m5',1,2,'box','cerebro','Consulta o catálogo','preço, estoque e variações exatos'),n('m6',1,3,'dia','decide','Temos na variação pedida?'),
+n('m7',0,3,'box','cerebro','Busca o mais parecido','mesmo uso, preço próximo'),n('m8',0,4,'dia','decide','Achou um parecido?'),
+n('m9',0,5,'box','dados','Guarda o produto procurado','oferece aviso · Em nutrição'),
+n('m10',1,5,'box','ia','Apresenta o produto','foto, preço e benefício ligado à necessidade'),
+n('m11',1,6,'dia','decide','Como reagiu?'),
+n('m12',0,7,'box','cerebro','Gostou: fechar','',{go:'fechar'}),n('m13',1,7,'box','cerebro','Não gostou','pergunta o porquê e mostra outra'),
+n('m14',2,7,'box','cerebro','Objeção','',{go:'objecao'}),n('m15',3,7,'box','cerebro','Parou de responder','1 lembrete no dia seguinte')],
+E:[['m0','m1'],['m1','m5','sim'],['m1','m2','não'],['m2','m3'],['m3','m4'],['m5','m6'],['m6','m10','sim'],['m6','m7','não'],['m7','m8'],['m8','m10','sim'],['m8','m9','não'],
+['m10','m11'],['m4','m11'],['m11','m12','gostou'],['m11','m13','não gostou'],['m11','m14','objeção'],['m11','m15','sumiu']],
+rules:['Preço e estoque vêm sempre do catálogo, na hora; nunca da base de conhecimento.','Alternativa é dita como alternativa: “esse não temos, mas este é parecido”.','No máximo 3 opções por vez.','Depois da escolha, um complemento se fizer sentido (cross-sell).','Cada “não gostou” conta uma tentativa.'],terms:['t-tool','t-cross','t-nutricao']},
+
+fechar:{p:'passo-6',t:'Fechar a venda',d:'Caminho curto para quem decidiu. A IA só fecha sozinha produtos liberados e até um valor; acima disso, o vendedor.',
+N:[n('f0',1,0,'pill','cerebro','Pessoa quer comprar'),n('f1',1,1,'dia','decide','A IA pode fechar este pedido?'),n('f1a',2,1,'box','humano','Passa ao vendedor','com o pedido montado',{go:'passo-6a'}),
+n('f2',1,2,'box','ia','Confirma o pedido','produto, variação, quantidade, entrega'),n('f3',1,3,'box','ia','Oferece um complemento','uma vez, se fizer sentido'),
+n('f4',1,4,'box','cerebro','Envia proposta e pagamento','estado Proposta → Aguardando pagamento'),
+n('f5',1,5,'dia','decide','Pagou?'),n('f5a',2,5,'pill','canal','Ganho','segue para o pós-venda'),
+n('f6',1,6,'box','cerebro','Lembrete de pagamento','até 2, dentro do prazo'),n('f7',1,7,'dia','decide','Pagou depois?'),
+n('f8',1,8,'pill','canal','Perdido (motivo)','ou o vendedor tenta')],
+E:[['f0','f1'],['f1','f1a','não'],['f1','f2','sim'],['f2','f3'],['f3','f4'],['f4','f5'],['f5','f5a','sim'],['f5','f6','não'],['f6','f7'],['f7','f5a','sim','R',{k:0}],['f7','f8','não']],
+rules:['Produtos e valor-limite que a IA fecha sozinha: a definir.','Confere preço e estoque no catálogo de novo antes de enviar o pagamento.','Sempre confirma o pedido inteiro antes de enviar o pagamento.'],terms:['t-sql','t-closer','t-cross','t-cs']}
+};
+const STATES={dir:'right',cfg:{CW:158,BW:138,BH:58,DH:58,RH:104,X0:40,TOP:14},
+N:[n('s1',0,0,'pill','canal','Novo','lead'),n('s2',1,0,'pill','cerebro','Em qualificação','MQL'),n('s3',2,0,'pill','cerebro','Qualificado','SQL'),n('s4',3,0,'pill','cerebro','Em apresentação','vendo produtos'),
+n('s5',4,0,'pill','cerebro','Proposta','escolheu'),n('s6',5,0,'pill','cerebro','Aguardando pagamento','lembretes'),n('s7',6,0,'pill','decide','Ganho','cliente'),n('s8',7,0,'pill','canal','Pós-venda','recompra, indicação'),
+n('s9',0,1,'pill','canal','Não comercial','suporte, vaga, fornecedor'),n('s10',1,1,'pill','canal','Curioso','sem intenção de compra'),n('s11',3,1,'pill','ia','Em nutrição','retorno agendado'),
+n('s12',4,1,'pill','humano','Com vendedor','negociação'),n('s13',5,1,'pill','humano','Perdido','motivo registrado'),n('s14',7,1,'pill','dados','Não contatar','de qualquer estado')],
+E:[['s1','s2','respondeu'],['s2','s3','qualificou'],['s3','s4'],['s4','s5'],['s5','s6','link'],['s6','s7','pagou'],['s7','s8'],
+['s1','s9','outro assunto'],['s2','s10','sem intenção',null,{both:1}],['s4','s11','esfriou',null,{both:1}],['s5','s12','negocia',null,{both:1}],['s6','s13','expirou']]};
+
+const DOWN={CW:250,BW:206,BH:74,DH:100,RH:128,X0:56,TOP:16};
+const RIGHT={CW:170,BW:150,BH:78,DH:108,RH:146,X0:24,TOP:6};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function wrap(t,max){const out=[];let cur='';for(const w of t.split(' ')){if((cur+' '+w).trim().length>max&&cur){out.push(cur);cur=w}else cur=(cur+' '+w).trim()}if(cur)out.push(cur);return out}
+function draw(svg,fl,cfg,lanes){
+const C=cfg,cols=Math.max(...fl.N.map(x=>x.c))+1,rows=Math.max(...fl.N.map(x=>x.r))+1;
+const laneOff=lanes?12:0;
+const g={};for(const x of fl.N){const w=C.BW,h=x.k==='dia'?C.DH:C.BH;const cx=C.X0+x.c*C.CW+C.CW/2,cy=C.TOP+x.r*C.RH+C.RH/2+laneOff;g[x.id]={x,cx,cy,w,h,l:cx-w/2,r:cx+w/2,t:cy-h/2,b:cy+h/2}}
+const right=C.X0+cols*C.CW;const W=right+(fl.dir==='right'?14:70);const H=C.TOP+rows*C.RH+(lanes?22:16);
+let s=`<defs><marker id="ah${svg.id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arr" d="M0,0L10,5L0,10z"/></marker></defs>`;
+if(lanes)lanes.forEach((L,i)=>{const y=C.TOP+i*C.RH+3;s+=`<rect class="lane" x="6" y="${y}" width="${W-12}" height="${C.RH-6}" rx="10"/><text class="lanel" x="16" y="${y+16}">${esc(L)}</text>`});
+let ln='',lb='';
+for(const e of fl.E){const a=g[e[0]],b=g[e[1]],o=e[4]||{};let rt=e[3]||(a.x.r===b.x.r?'h':a.x.c===b.x.c?'v':(fl.dir==='right'?'hv':'vhv'));let p,L;
+if(rt==='h'){const R=b.cx>a.cx;const x0=R?a.r:a.l,x1=R?b.l:b.r;p=[[x0,a.cy],[x1,b.cy]];L=[(x0+x1)/2,a.cy-7,'middle']}
+else if(rt==='v'){const D=b.cy>a.cy;const dx=o.dx||0;p=[[a.cx+dx,D?a.b:a.t],[b.cx+dx,D?b.t:b.b]];L=[a.cx+dx+8,(p[0][1]+p[1][1])/2+4,'start']}
+else if(rt==='hv'){const R=b.cx>a.cx,D=b.cy>a.cy;const x0=R?a.r:a.l;p=[[x0,a.cy],[b.cx,a.cy],[b.cx,D?b.t:b.b]];L=[(x0+b.cx)/2,a.cy-7,'middle']}
+else if(rt==='vh'){const D=b.cy>a.cy,R=b.cx>a.cx;const y0=D?a.b:a.t;p=[[a.cx,y0],[a.cx,b.cy],[R?b.l:b.r,b.cy]];L=[a.cx+8,(y0+b.cy)/2+4,'start']}
+else if(rt==='vhv'){const yh=b.t-26;p=[[a.cx,a.b],[a.cx,yh],[b.cx,yh],[b.cx,b.t]];L=[b.cx+8,b.t-8,'start']}
+else if(rt==='R'){const gx=right+22+(o.k||0)*12;p=[[a.r,a.cy],[gx,a.cy],[gx,b.cy],[b.r,b.cy]];L=[b.r+8,b.cy-7,'start']}
+else{const gx=C.X0-22-(o.k||0)*12;p=[[a.l,a.cy],[gx,a.cy],[gx,b.cy],[b.l,b.cy]];L=[b.l-8,b.cy-7,'end']}
+const d='M'+p.map(q=>q.map(v=>Math.round(v)).join(',')).join('L');
+ln+=`<path class="halo" d="${d}"/><path class="edge" d="${d}" marker-end="url(#ah${svg.id})"${o.both?` marker-start="url(#ah${svg.id})"`:''}/>`;
+if(e[2])lb+=`<text class="elab" x="${Math.round(L[0])}" y="${Math.round(L[1])}" text-anchor="${L[2]}">${esc(e[2])}</text>`}
+s+=ln;
+for(const id in g){const q=g[id],x=q.x;const cls=x.go?'go':(x.info?'det':'');
+let sh;if(x.k==='dia')sh=`<polygon class="sh" points="${q.cx},${q.t} ${q.r},${q.cy} ${q.cx},${q.b} ${q.l},${q.cy}"/>`;
+else if(x.k==='db')sh=`<rect class="sh" x="${q.l}" y="${q.t+8}" width="${q.w}" height="${q.h-8}" rx="4"/><ellipse class="sh" cx="${q.cx}" cy="${q.b}" rx="${q.w/2}" ry="8"/><ellipse class="sh top" cx="${q.cx}" cy="${q.t+8}" rx="${q.w/2}" ry="8"/>`;
+else sh=`<rect class="sh" x="${q.l}" y="${q.t}" width="${q.w}" height="${q.h}" rx="${x.k==='pill'?q.h/2:7}"/>`;
+const dia=x.k==='dia';const tmax=Math.floor((q.w-(dia?q.w*0.42:18))/7.1),smax=Math.floor((q.w-(dia?q.w*0.42:18))/6.1);
+const tl=wrap(x.t,tmax),sl=x.s?wrap(x.s,smax):[];const tot=tl.length*14.5+(sl.length?4+sl.length*13:0);let y=q.cy-tot/2+11;
+let tx='';for(const l of tl){tx+=`<text class="tt" x="${q.cx}" y="${y}">${esc(l)}</text>`;y+=14.5}y+=4;for(const l of sl){tx+=`<text class="ss" x="${q.cx}" y="${y-1}">${esc(l)}</text>`;y+=13}
+let bd='';if(x.go){const bx=dia?q.cx+q.w*0.25+8:q.r-11,by=dia?q.t+q.h*0.25-8:q.t+11;bd=`<circle class="bdg" cx="${bx}" cy="${by}" r="9"/><text class="bdgt" x="${bx}" y="${by+4.5}">+</text>`}
+s+=`<g class="n ${x.role} ${cls}" data-id="${id}"${cls?` tabindex="0" role="button" aria-label="${esc(x.t)}${x.go?' (abrir detalhe)':''}"`:''}>${sh}${tx}${bd}</g>`}
+s+=lb;
+if(fl.free)for(const f of fl.free){s+=`<text class="free" x="${C.X0+f[0]*C.CW+C.CW/2}" y="${C.TOP+(f[1]+1)*C.RH-4}" text-anchor="middle">${esc(f[2])}</text>`}
+svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=s;
+svg.style.minWidth=(fl.dir==='right'?Math.max(1000,W*0.78):Math.max(620,W*0.72))+'px';
+svg.onclick=ev=>{const q=ev.target.closest('g.n');if(q)act(fl.N.find(z=>z.id===q.dataset.id))};
+svg.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){const q=ev.target.closest('g.n');if(q){ev.preventDefault();act(fl.N.find(z=>z.id===q.dataset.id))}}};
+}
+const panel=document.getElementById('panel'),pb=document.getElementById('pbody');
+function act(x){if(!x)return;if(x.go){location.hash=x.go;return}if(x.info){const I=INFO[x.info];let h=`<h3>${esc(I.t)}</h3>`;if(I.p)h+=`<p>${esc(I.p)}</p>`;if(I.l)h+=`<ul>${I.l.map(v=>`<li>${esc(v)}</li>`).join('')}</ul>`;pb.innerHTML=h;panel.classList.add('open')}}
+document.getElementById('close').onclick=()=>panel.classList.remove('open');
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape')panel.classList.remove('open')});
+function termName(id){const el=document.getElementById(id);return el?el.textContent:id}
+function show(){const h=location.hash.slice(1);if(h&&!FL[h])return;const key=FL[h]?h:'geral';const fl=FL[key];
+panel.classList.remove('open');
+const chain=[];let k=key;while(k){chain.unshift(k);k=FL[k].p}
+document.getElementById('crumb').innerHTML=chain.map((c,i)=>i<chain.length-1?`<a href="#${c}">${esc(c==='geral'?'Visão geral':FL[c].t)}</a> ›`:`<span>${esc(c==='geral'?'Visão geral':FL[c].t)}</span>`).join(' ');
+document.getElementById('vtitle').textContent=fl.t;document.getElementById('vdesc').textContent=fl.d;
+const svg=document.getElementById('main');svg.setAttribute('aria-label',fl.t);
+draw(svg,fl,fl.dir==='right'?RIGHT:DOWN,fl.lanes);
+let b='';
+if(fl.rules)b+=`<div class="box"><h3>Regras deste passo</h3><ul>${fl.rules.map(r=>`<li>${esc(r)}</li>`).join('')}</ul></div>`;
+if(fl.table)b+=`<div class="box" style="grid-column:1/-1"><h3>Quando voltar a falar</h3><div class="scroll"><table class="stack"><thead><tr><th>Motivo</th><th>Quando</th><th>O que a IA diz</th></tr></thead><tbody>${fl.table.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+if(fl.terms)b+=`<div class="box"><h3>Termos deste passo</h3><div class="chips">${fl.terms.map(t=>`<button data-t="${t}">${esc(termName(t))}</button>`).join('')}</div></div>`;
+if(key==='geral')b+=`<div class="box"><h3>Como ler</h3><ul><li>Os passos de 1 a 9 rodam a cada mensagem.</li><li>Quem decide é sempre o cérebro (roxo e verde). A IA (azul) devolve tudo a ele.</li><li>A IA é o SDR. O humano (laranja) entra só como vendedor.</li><li>O passo 6 é o livro de regras de venda: abra para ver as prioridades.</li></ul></div><div class="box"><h3>Termos</h3><div class="chips">${['t-hibrido','t-nba','t-playbook','t-handoff','t-sdr','t-tool','t-rag','t-cascata'].map(t=>`<button data-t="${t}">${esc(termName(t))}</button>`).join('')}</div></div>`;
+document.getElementById('vbelow').innerHTML=b;
+if(h)document.getElementById('crumb').scrollIntoView({block:'start'});}
+document.getElementById('vbelow').addEventListener('click',ev=>{const b=ev.target.closest('button[data-t]');if(!b)return;const el=document.getElementById(b.dataset.t);if(el){document.querySelectorAll('dt.hit').forEach(d=>d.classList.remove('hit'));el.classList.add('hit');el.scrollIntoView({block:'center'})}});
+window.addEventListener('hashchange',show);
+show();
+draw(document.getElementById('states'),STATES,STATES.cfg,null);
+}
+</script>
+</body>
+</html>

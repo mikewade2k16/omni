@@ -11,7 +11,9 @@
     },
     "rules": {
       "contract_errors": { "enabled": true, "severity": "auto", "threshold": 2 }
-    }
+    },
+    "minSeverity": "high",
+    "recurring": { "enabled": true, "perDay": 3, "perWeek": 5 }
   },
   "email": {
     "subjectPrefix": "[Omni]",

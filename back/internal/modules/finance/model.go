@@ -110,7 +110,8 @@ type FixedAccountMember struct {
 	Amount float64 `json:"amount"`
 }
 
-// FixedAccount e uma conta fixa reutilizavel (ex.: folha salarial).
+// FixedAccount e uma conta fixa reutilizavel (ex.: folha salarial). DueDay (1..31,
+// nil = sem vencimento) e Remind ligam o lembrete por e-mail (bills.go).
 type FixedAccount struct {
 	ID            string               `json:"id"`
 	Name          string               `json:"name"`
@@ -119,6 +120,9 @@ type FixedAccount struct {
 	DefaultAmount float64              `json:"defaultAmount"`
 	Notes         string               `json:"notes"`
 	Members       []FixedAccountMember `json:"members"`
+	DueDay        *int                 `json:"dueDay"`
+	Remind        bool                 `json:"remind"`
+	Infra         bool                 `json:"infra"` // infraestrutura: lembrete também para o admin
 }
 
 // RecurringEntry e uma recorrencia declarada na config.
@@ -134,15 +138,18 @@ type ConfigData struct {
 	Categories       []Category       `json:"categories"`
 	FixedAccounts    []FixedAccount   `json:"fixedAccounts"`
 	RecurringEntries []RecurringEntry `json:"recurringEntries"`
+	ReminderEmails   []string         `json:"reminderEmails"`
 	UpdatedAt        string           `json:"updatedAt"`
 }
 
 // ConfigInput e o corpo do PUT /v1/finance/config. coreTenantId opcional (filtro).
+// ReminderEmails nil = mantem os destinatarios gravados (cliente antigo).
 type ConfigInput struct {
 	CoreTenantID     *string          `json:"coreTenantId"`
 	Categories       []Category       `json:"categories"`
 	FixedAccounts    []FixedAccount   `json:"fixedAccounts"`
 	RecurringEntries []RecurringEntry `json:"recurringEntries"`
+	ReminderEmails   *[]string        `json:"reminderEmails"`
 }
 
 // RecurringClientStore e uma loja com valor de billing proprio (per_store).

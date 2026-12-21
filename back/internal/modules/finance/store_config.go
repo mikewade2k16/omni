@@ -28,6 +28,7 @@ func (r *PostgresConfigStore) GetConfig(ctx context.Context, accountID, coreTena
 		Categories:       []Category{},
 		FixedAccounts:    []FixedAccount{},
 		RecurringEntries: []RecurringEntry{},
+		ReminderEmails:   []string{},
 	}
 
 	catRows, err := r.pool.Query(ctx, `
@@ -78,8 +79,8 @@ func (r *PostgresConfigStore) GetConfig(ctx context.Context, accountID, coreTena
 
 	var updated *time.Time
 	if err := r.pool.QueryRow(ctx, `
-		select updated_at from finance.config_state
-		where account_id = $1::uuid and core_tenant_id = $2`, accountID, coreTenantID).Scan(&updated); err != nil {
+		select updated_at, reminder_emails from finance.config_state
+		where account_id = $1::uuid and core_tenant_id = $2`, accountID, coreTenantID).Scan(&updated, &out.ReminderEmails); err != nil {
 		if err != pgx.ErrNoRows {
 			return ConfigData{}, err
 		}
@@ -95,7 +96,7 @@ func (r *PostgresConfigStore) GetConfig(ctx context.Context, accountID, coreTena
 // loadFixedAccounts carrega contas fixas + membros do escopo.
 func (r *PostgresConfigStore) loadFixedAccounts(ctx context.Context, accountID, coreTenantID string, out *ConfigData) error {
 	rows, err := r.pool.Query(ctx, `
-		select id::text, name, kind, category_id, default_amount, notes from finance.fixed_accounts
+		select id::text, name, kind, category_id, default_amount, notes, due_day, remind, infra from finance.fixed_accounts
 		where account_id = $1::uuid and core_tenant_id = $2 order by position`, accountID, coreTenantID)
 	if err != nil {
 		return err
@@ -106,8 +107,13 @@ func (r *PostgresConfigStore) loadFixedAccounts(ctx context.Context, accountID, 
 		defer rows.Close()
 		for rows.Next() {
 			var a FixedAccount
-			if err = rows.Scan(&a.ID, &a.Name, &a.Kind, &a.CategoryID, &a.DefaultAmount, &a.Notes); err != nil {
+			var dueDay *int16
+			if err = rows.Scan(&a.ID, &a.Name, &a.Kind, &a.CategoryID, &a.DefaultAmount, &a.Notes, &dueDay, &a.Remind, &a.Infra); err != nil {
 				return
+			}
+			if dueDay != nil {
+				day := int(*dueDay)
+				a.DueDay = &day
 			}
 			a.Members = []FixedAccountMember{}
 			out.FixedAccounts = append(out.FixedAccounts, a)
@@ -183,10 +189,10 @@ func (r *PostgresConfigStore) SaveConfig(ctx context.Context, accountID string, 
 		}
 	}
 	if _, err := tx.Exec(ctx, `
-		insert into finance.config_state (account_id, core_tenant_id, updated_at)
-		values ($1::uuid, $2, now())
-		on conflict (account_id, core_tenant_id) do update set updated_at = now()`,
-		accountID, d.CoreTenantID); err != nil {
+		insert into finance.config_state (account_id, core_tenant_id, updated_at, reminder_emails)
+		values ($1::uuid, $2, now(), $3)
+		on conflict (account_id, core_tenant_id) do update set updated_at = now(), reminder_emails = excluded.reminder_emails`,
+		accountID, d.CoreTenantID, nonNilStrings(d.ReminderEmails)); err != nil {
 		return ConfigData{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -201,10 +207,10 @@ func insertFixedAccounts(ctx context.Context, tx pgx.Tx, accountID string, d Con
 		var faID string
 		if err := tx.QueryRow(ctx, `
 			insert into finance.fixed_accounts
-			  (id, account_id, core_tenant_id, name, kind, category_id, default_amount, notes, position)
-			values (`+fmt.Sprintf(newIDExpr, 1)+`, $2::uuid, $3, $4, $5, $6, $7, $8, $9)
+			  (id, account_id, core_tenant_id, name, kind, category_id, default_amount, notes, position, due_day, remind, infra)
+			values (`+fmt.Sprintf(newIDExpr, 1)+`, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 			returning id::text`,
-			a.ID, accountID, d.CoreTenantID, a.Name, a.Kind, a.CategoryID, a.DefaultAmount, a.Notes, i).Scan(&faID); err != nil {
+			a.ID, accountID, d.CoreTenantID, a.Name, a.Kind, a.CategoryID, a.DefaultAmount, a.Notes, i, a.DueDay, a.Remind, a.Infra).Scan(&faID); err != nil {
 			return err
 		}
 		for j, m := range a.Members {
@@ -289,4 +295,11 @@ func (r *PostgresConfigStore) attachStores(ctx context.Context, ids []string, cl
 		}
 	}
 	return rows.Err()
+}
+
+func nonNilStrings(values []string) []string {
+	if values == nil {
+		return []string{}
+	}
+	return values
 }

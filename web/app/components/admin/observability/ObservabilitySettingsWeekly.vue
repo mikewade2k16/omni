@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ObservabilityEmailPreview from '~/components/admin/observability/ObservabilityEmailPreview.vue'
 import ObservabilityRecipientsField from '~/components/admin/observability/ObservabilityRecipientsField.vue'
 import ObservabilitySettingsBlock from '~/components/admin/observability/ObservabilitySettingsBlock.vue'
 import { useBlockSaver } from '~/composables/useObservabilitySettings'
@@ -168,12 +169,6 @@ async function sendNow() {
       A prévia e o envio usam a configuração salva; salve antes para valer as mudanças.
     </p>
 
-    <div v-if="previewData" class="obs-preview">
-      <div class="obs-preview__subject">
-        <span class="obs-muted">Assunto:</span>
-        <strong>{{ previewData.subject }}</strong>
-      </div>
-      <pre class="obs-preview__text">{{ previewData.text }}</pre>
-    </div>
+    <ObservabilityEmailPreview v-if="previewData" :preview="previewData" />
   </ObservabilitySettingsBlock>
 </template>
